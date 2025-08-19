@@ -258,6 +258,15 @@ class Layer {
         this.isVisible = true;
         this.isActive = false;
         this.opacity = 1.0;
+        this.frequency = 220; // Base frequency in Hz (A3 note)
+        
+        // ADSR Envelope parameters (in seconds)
+        this.envelope = {
+            attack: 0.1,   // Attack time (0.01 - 2.0 seconds)
+            decay: 0.2,    // Decay time (0.01 - 2.0 seconds)
+            sustain: 0.7,  // Sustain level (0.0 - 1.0)
+            release: 0.5   // Release time (0.01 - 5.0 seconds)
+        };
     }
     
     draw(ctx, selectedAngle = null, isDragging = false, isRotating = false) {
@@ -388,7 +397,6 @@ class AudioSynthesizer {
         this.masterGain = null;
         this.analyser = null;
         this.isPlaying = false;
-        this.baseFrequency = 220;
         this.volume = 0.5;
         this.maxHarmonics = 20;
     }
@@ -471,11 +479,18 @@ class AudioSynthesizer {
                 const oscillator = this.audioContext.createOscillator();
                 const gainNode = this.audioContext.createGain();
                 
-                oscillator.frequency.value = this.baseFrequency * coeff.frequency;
+                oscillator.frequency.value = coeff.frequency; // Use frequency directly in Hz
                 oscillator.type = 'sine';
                 
                 // Use magnitude as amplitude, with some scaling
-                gainNode.gain.value = Math.min(coeff.magnitude * 0.3, 0.2);
+                const baseGain = Math.min(Math.abs(coeff.magnitude) * 0.3, 0.2);
+                
+                // Apply envelope if available
+                if (coeff.envelope) {
+                    this.applyEnvelope(gainNode, coeff.envelope, baseGain);
+                } else {
+                    gainNode.gain.value = baseGain;
+                }
                 
                 oscillator.connect(gainNode);
                 gainNode.connect(this.masterGain);
@@ -488,6 +503,30 @@ class AudioSynthesizer {
         });
         
         this.isPlaying = true;
+    }
+    
+    applyEnvelope(gainNode, envelope, targetGain) {
+        const now = this.audioContext.currentTime;
+        const { attack, decay, sustain, release } = envelope;
+        
+        // Start at 0 gain
+        gainNode.gain.setValueAtTime(0, now);
+        
+        // Attack phase: ramp up to full gain
+        gainNode.gain.linearRampToValueAtTime(targetGain, now + attack);
+        
+        // Decay phase: ramp down to sustain level
+        const sustainGain = targetGain * sustain;
+        gainNode.gain.linearRampToValueAtTime(sustainGain, now + attack + decay);
+        
+        // Sustain phase is maintained until release
+        // Note: In a full implementation, we'd trigger release on note off
+        // For now, we'll sustain for a reasonable duration then release
+        const sustainDuration = 2.0; // 2 seconds sustain
+        gainNode.gain.setValueAtTime(sustainGain, now + attack + decay + sustainDuration);
+        
+        // Release phase: ramp down to 0
+        gainNode.gain.linearRampToValueAtTime(0, now + attack + decay + sustainDuration + release);
     }
     
     stopSynthesis() {
@@ -510,9 +549,6 @@ class AudioSynthesizer {
         }
     }
     
-    setBaseFrequency(frequency) {
-        this.baseFrequency = frequency;
-    }
     
     getFrequencyData() {
         if (!this.analyser) return new Uint8Array(128);
@@ -536,8 +572,11 @@ class AudioSynthesizer {
             let sample = 0;
             
             for (const coeff of coefficients) {
-                // Add each harmonic: amplitude * sin(frequency * t + phase)
-                sample += coeff.magnitude * Math.sin(coeff.frequency * t + coeff.phase);
+                // For waveform preview, use the original harmonic number to show one cycle
+                const harmonicNumber = coeff.harmonicNumber || 1;
+                
+                // Add each harmonic: amplitude * sin(harmonic * t + phase)
+                sample += coeff.magnitude * Math.sin(harmonicNumber * t + coeff.phase);
             }
             
             waveform[i] = sample;
@@ -665,13 +704,6 @@ class ShapeEditor {
             volumeValue.textContent = `${e.target.value}%`;
         });
         
-        const frequencySlider = document.getElementById('frequencySlider');
-        const frequencyValue = document.getElementById('frequencyValue');
-        frequencySlider.addEventListener('input', (e) => {
-            this.synthesizer.setBaseFrequency(parseInt(e.target.value));
-            frequencyValue.textContent = `${e.target.value} Hz`;
-            this.updateAudio();
-        });
     }
     
     getMousePos(e) {
@@ -873,19 +905,68 @@ class ShapeEditor {
             const toggleText = layer.isSubtractive ? 'Make +' : 'Make -';
             const toggleClass = layer.isSubtractive ? 'additive' : 'subtractive';
             
+            // Make the entire layer clickable to select it
+            layerDiv.addEventListener('click', (e) => {
+                // Don't trigger layer selection if clicking on controls
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') {
+                    return;
+                }
+                this.setActiveLayer(index);
+            });
+            
             layerDiv.innerHTML = `
-                <div class="layer-info">
-                    <div class="layer-mode-badge ${modeClass}">${modeSymbol}</div>
-                    <span>${layer.name}</span>
+                <div class="layer-header">
+                    <div class="layer-info">
+                        <div class="layer-mode-badge ${modeClass}">${modeSymbol}</div>
+                        <span>${layer.name}${layer.isActive ? ' ✓' : ''}</span>
+                    </div>
+                    <div class="layer-frequency">
+                        <label style="font-size: 12px; color: #6c757d; margin-bottom: 4px; display: block;">Frequency</label>
+                        <input type="number" 
+                               value="${layer.frequency}" 
+                               min="20" 
+                               max="2000" 
+                               step="1" 
+                               onchange="editor.updateLayerFrequency(${index}, this.value)"
+                               onblur="editor.validateLayerFrequency(${index}, this)"
+                               style="width: 80px; padding: 4px 6px; border: 1px solid #ddd; border-radius: 4px; font-size: 12px;">
+                        <span style="font-size: 10px; color: #6c757d;">Hz</span>
+                    </div>
+                    <div class="layer-actions">
+                        <button class="${toggleClass}" onclick="editor.toggleLayerMode(${index})" title="Toggle additive/subtractive mode">
+                            ${toggleText}
+                        </button>
+                        ${this.layers.length > 1 ? `<button class="danger" onclick="editor.deleteLayer(${index})" title="Delete layer">🗑️</button>` : ''}
+                    </div>
                 </div>
-                <div class="layer-actions">
-                    <button class="secondary" onclick="editor.setActiveLayer(${index})" ${layer.isActive ? 'disabled' : ''}>
-                        ${layer.isActive ? '✓ Active' : 'Select'}
-                    </button>
-                    <button class="${toggleClass}" onclick="editor.toggleLayerMode(${index})" title="Toggle additive/subtractive mode">
-                        ${toggleText}
-                    </button>
-                    ${this.layers.length > 1 ? `<button class="danger" onclick="editor.deleteLayer(${index})" title="Delete layer">🗑️</button>` : ''}
+                <div class="layer-envelope">
+                    <label style="font-size: 11px; color: #6c757d; margin-bottom: 8px; display: block; font-weight: bold;">ADSR Envelope</label>
+                    <div class="envelope-controls">
+                        <div class="envelope-param">
+                            <label>A</label>
+                            <input type="range" min="0.01" max="2.0" step="0.01" value="${layer.envelope.attack}" 
+                                   onchange="editor.updateLayerEnvelope(${index}, 'attack', this.value)">
+                            <span>${layer.envelope.attack}s</span>
+                        </div>
+                        <div class="envelope-param">
+                            <label>D</label>
+                            <input type="range" min="0.01" max="2.0" step="0.01" value="${layer.envelope.decay}" 
+                                   onchange="editor.updateLayerEnvelope(${index}, 'decay', this.value)">
+                            <span>${layer.envelope.decay}s</span>
+                        </div>
+                        <div class="envelope-param">
+                            <label>S</label>
+                            <input type="range" min="0.0" max="1.0" step="0.01" value="${layer.envelope.sustain}" 
+                                   onchange="editor.updateLayerEnvelope(${index}, 'sustain', this.value)">
+                            <span>${(layer.envelope.sustain * 100).toFixed(0)}%</span>
+                        </div>
+                        <div class="envelope-param">
+                            <label>R</label>
+                            <input type="range" min="0.01" max="5.0" step="0.01" value="${layer.envelope.release}" 
+                                   onchange="editor.updateLayerEnvelope(${index}, 'release', this.value)">
+                            <span>${layer.envelope.release}s</span>
+                        </div>
+                    </div>
                 </div>
             `;
             layerList.appendChild(layerDiv);
@@ -1002,6 +1083,56 @@ class ShapeEditor {
         this.deleteLayer(this.activeLayerIndex);
     }
     
+    updateLayerFrequency(index, value) {
+        if (index >= 0 && index < this.layers.length) {
+            const frequency = parseFloat(value);
+            if (!isNaN(frequency) && frequency >= 20 && frequency <= 2000) {
+                this.layers[index].frequency = frequency;
+                this.updateAudio();
+            }
+        }
+    }
+    
+    validateLayerFrequency(index, inputElement) {
+        if (index >= 0 && index < this.layers.length) {
+            const value = parseFloat(inputElement.value);
+            const layer = this.layers[index];
+            
+            if (isNaN(value) || value < 20 || value > 2000) {
+                // Invalid value - show error and reset to current valid value
+                inputElement.classList.add('error');
+                inputElement.value = layer.frequency;
+                
+                // Remove error styling after a delay
+                setTimeout(() => {
+                    inputElement.classList.remove('error');
+                }, 2000);
+            } else {
+                // Valid value - update layer
+                inputElement.classList.remove('error');
+                layer.frequency = value;
+                this.updateAudio();
+            }
+        }
+    }
+    
+    updateLayerEnvelope(index, param, value) {
+        if (index >= 0 && index < this.layers.length) {
+            const layer = this.layers[index];
+            const numValue = parseFloat(value);
+            
+            if (!isNaN(numValue)) {
+                layer.envelope[param] = numValue;
+                
+                // Update the display value
+                this.updateLayerList();
+                
+                // Update audio with new envelope
+                this.updateAudio();
+            }
+        }
+    }
+    
     async toggleAudio() {
         if (this.synthesizer.isPlaying) {
             this.synthesizer.stopSynthesis();
@@ -1040,7 +1171,9 @@ class ShapeEditor {
             console.log(`Layer ${index} (${layer.isSubtractive ? 'subtractive' : 'additive'}): ${layerCoefficients.length} coefficients`); // Debug log
             
             layerCoefficients.forEach(coeff => {
-                const key = coeff.frequency;
+                // Use layer frequency as base and multiply by harmonic number
+                const actualFrequency = layer.frequency * coeff.frequency;
+                const key = actualFrequency.toFixed(3); // Use string key for floating point frequencies
                 const magnitude = layer.isSubtractive ? -coeff.magnitude : coeff.magnitude;
                 
                 if (coefficientMap.has(key)) {
@@ -1048,21 +1181,25 @@ class ShapeEditor {
                     const oldMagnitude = existing.magnitude;
                     // Combine magnitudes (additive/subtractive)
                     existing.magnitude += magnitude;
-                    console.log(`Frequency ${key}: ${oldMagnitude} + ${magnitude} = ${existing.magnitude}`); // Debug log
+                    console.log(`Frequency ${actualFrequency}Hz: ${oldMagnitude} + ${magnitude} = ${existing.magnitude}`); // Debug log
                     
-                    // For phase, we'll use the stronger signal's phase
+                    // For phase and envelope, we'll use the stronger signal's parameters
                     if (Math.abs(magnitude) > Math.abs(existing.originalMagnitude)) {
                         existing.phase = coeff.phase;
+                        existing.envelope = layer.envelope; // Use this layer's envelope
                         existing.originalMagnitude = magnitude;
+                        existing.harmonicNumber = coeff.frequency; // Update harmonic number too
                     }
                 } else {
                     coefficientMap.set(key, {
-                        frequency: coeff.frequency,
+                        frequency: actualFrequency,
                         magnitude: magnitude,
                         phase: coeff.phase,
-                        originalMagnitude: magnitude
+                        envelope: layer.envelope, // Include layer's envelope
+                        originalMagnitude: magnitude,
+                        harmonicNumber: coeff.frequency // Store original harmonic number for waveform display
                     });
-                    console.log(`New frequency ${key}: magnitude ${magnitude}`); // Debug log
+                    console.log(`New frequency ${actualFrequency}Hz (${layer.frequency}Hz × ${coeff.frequency}): magnitude ${magnitude}`); // Debug log
                 }
             });
         });
@@ -1073,7 +1210,9 @@ class ShapeEditor {
                 combinedCoefficients.push({
                     frequency: coeff.frequency,
                     magnitude: Math.abs(coeff.magnitude), // Keep positive for synthesis
-                    phase: coeff.phase
+                    phase: coeff.phase,
+                    envelope: coeff.envelope, // Include envelope from the strongest layer
+                    harmonicNumber: coeff.harmonicNumber // Include harmonic number for waveform display
                 });
             }
         });

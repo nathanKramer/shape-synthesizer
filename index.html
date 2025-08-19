@@ -226,25 +226,41 @@
         
         .layer-item {
             display: flex;
-            align-items: center;
-            justify-content: space-between;
+            flex-direction: column;
             padding: 12px 16px;
             margin: 8px 0;
             background: #f8f9fa;
             border: 2px solid transparent;
             border-radius: 10px;
             transition: all 0.2s ease;
+            gap: 12px;
+            cursor: pointer;
+            user-select: none;
+        }
+        
+        .layer-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
         }
         
         .layer-item:hover {
             background: #e9ecef;
             transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
         }
         
         .layer-item.active {
             background: linear-gradient(135deg, #e3f2fd 0%, #f3e5f5 100%);
             border-color: #2196f3;
-            box-shadow: 0 2px 8px rgba(33, 150, 243, 0.2);
+            box-shadow: 0 4px 16px rgba(33, 150, 243, 0.3);
+            transform: translateY(-1px);
+        }
+        
+        .layer-item.active:hover {
+            box-shadow: 0 6px 20px rgba(33, 150, 243, 0.4);
+            transform: translateY(-2px);
         }
         
         .layer-info {
@@ -274,9 +290,33 @@
             background: #dc3545;
         }
         
+        .layer-frequency {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            min-width: 90px;
+        }
+        
+        .layer-frequency input {
+            text-align: center;
+        }
+        
+        .layer-frequency input:focus {
+            border-color: #007bff;
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
+        }
+        
+        .layer-frequency input.error {
+            border-color: #dc3545;
+            background-color: #f8d7da;
+        }
+        
         .layer-actions {
             display: flex;
             gap: 6px;
+            flex-shrink: 0;
         }
         
         .layer-item button {
@@ -317,6 +357,66 @@
         
         .layer-item button.danger:hover {
             background: #c82333;
+        }
+        
+        .layer-envelope {
+            border-top: 1px solid #dee2e6;
+            padding-top: 12px;
+            margin-top: 8px;
+        }
+        
+        .envelope-controls {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+        }
+        
+        .envelope-param {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+        
+        .envelope-param label {
+            font-size: 11px;
+            font-weight: bold;
+            color: #495057;
+            margin: 0;
+        }
+        
+        .envelope-param input[type="range"] {
+            width: 100%;
+            height: 4px;
+            border-radius: 2px;
+            background: #ddd;
+            outline: none;
+            margin: 2px 0;
+        }
+        
+        .envelope-param input[type="range"]::-webkit-slider-thumb {
+            appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #007bff;
+            cursor: pointer;
+        }
+        
+        .envelope-param input[type="range"]::-moz-range-thumb {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #007bff;
+            cursor: pointer;
+            border: none;
+        }
+        
+        .envelope-param span {
+            font-size: 10px;
+            color: #6c757d;
+            min-height: 12px;
+            text-align: center;
         }
         
         /* Responsive Design */
@@ -380,8 +480,27 @@
                 gap: 12px;
             }
             
+            .layer-header {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 12px;
+            }
+            
+            .layer-info {
+                justify-content: center;
+            }
+            
+            .layer-frequency {
+                min-width: auto;
+            }
+            
             .layer-actions {
                 justify-content: center;
+            }
+            
+            .envelope-controls {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 8px;
             }
         }
         
@@ -428,12 +547,6 @@
                         <label for="volumeSlider">Volume:</label>
                         <input type="range" id="volumeSlider" min="0" max="100" value="50">
                         <span id="volumeValue">50%</span>
-                    </div>
-                    
-                    <div class="slider-group">
-                        <label for="frequencySlider">Base Freq:</label>
-                        <input type="range" id="frequencySlider" min="20" max="900" value="220">
-                        <span id="frequencyValue">220 Hz</span>
                     </div>
                 </div>
                 
