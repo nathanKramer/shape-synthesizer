@@ -492,6 +492,99 @@
         .layer-list::-webkit-scrollbar-thumb:hover {
             background: #a8a8a8;
         }
+        
+        /* Piano Keyboard Styles */
+        .piano-controls {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid #eee;
+        }
+        
+        .piano-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+        
+        .piano-keyboard {
+            position: relative;
+            display: flex;
+            background: #333;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            min-height: 120px;
+        }
+        
+        .piano-key {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.1s ease;
+            border-radius: 0 0 8px 8px;
+            padding: 8px 4px;
+            gap: 4px;
+        }
+        
+        .piano-key span {
+            font-size: 10px;
+            opacity: 0.7;
+        }
+        
+        .piano-key.white {
+            width: 50px;
+            height: 80px;
+            background: linear-gradient(to bottom, #fff 0%, #f8f8f8 100%);
+            border: 2px solid #ddd;
+            border-top: none;
+            color: #333;
+            margin-right: 2px;
+        }
+        
+        .piano-key.white:hover {
+            background: linear-gradient(to bottom, #f0f0f0 0%, #e8e8e8 100%);
+            transform: translateY(2px);
+        }
+        
+        .piano-key.white.active {
+            background: linear-gradient(to bottom, #4caf50 0%, #45a049 100%);
+            color: white;
+            transform: translateY(4px);
+        }
+        
+        .piano-key.black {
+            position: absolute;
+            width: 30px;
+            height: 50px;
+            background: linear-gradient(to bottom, #222 0%, #000 100%);
+            border: 2px solid #000;
+            color: white;
+            z-index: 10;
+            top: 20px;
+        }
+        
+        .piano-key.black:hover {
+            background: linear-gradient(to bottom, #444 0%, #222 100%);
+            transform: translateY(2px);
+        }
+        
+        .piano-key.black.active {
+            background: linear-gradient(to bottom, #4caf50 0%, #45a049 100%);
+            transform: translateY(4px);
+        }
+        
+        .piano-instructions {
+            text-align: center;
+            color: #6c757d;
+            max-width: 500px;
+        }
     </style>
 </head>
 <body>
@@ -531,6 +624,35 @@
                     </div>
                 </div>
             </div>
+            
+            <div class="piano-controls">
+                <h3 style="margin-top: 0; margin-bottom: 16px; color: #495057;">Piano Keyboard</h3>
+                <div class="piano-container">
+                    <div class="piano-keyboard">
+                        <!-- White keys -->
+                        <div class="piano-key white" data-key="a" data-note="C4">A<span>C</span></div>
+                        <div class="piano-key white" data-key="s" data-note="D4">S<span>D</span></div>
+                        <div class="piano-key white" data-key="d" data-note="E4">D<span>E</span></div>
+                        <div class="piano-key white" data-key="f" data-note="F4">F<span>F</span></div>
+                        <div class="piano-key white" data-key="g" data-note="G4">G<span>G</span></div>
+                        <div class="piano-key white" data-key="h" data-note="A4">H<span>A</span></div>
+                        <div class="piano-key white" data-key="j" data-note="B4">J<span>B</span></div>
+                        <div class="piano-key white" data-key="k" data-note="C5">K<span>C</span></div>
+                        <div class="piano-key white" data-key="l" data-note="D5">L<span>D</span></div>
+                        
+                        <!-- Black keys -->
+                        <div class="piano-key black" data-key="w" data-note="C#4" style="left: 25px;">W<span>C#</span></div>
+                        <div class="piano-key black" data-key="e" data-note="D#4" style="left: 75px;">E<span>D#</span></div>
+                        <div class="piano-key black" data-key="t" data-note="F#4" style="left: 175px;">T<span>F#</span></div>
+                        <div class="piano-key black" data-key="y" data-note="G#4" style="left: 225px;">Y<span>G#</span></div>
+                        <div class="piano-key black" data-key="u" data-note="A#4" style="left: 275px;">U<span>A#</span></div>
+                        <div class="piano-key black" data-key="o" data-note="C#5" style="left: 375px;">O<span>C#</span></div>
+                    </div>
+                    <div class="piano-instructions">
+                        <small>Press the corresponding keyboard keys to play notes. The current layer's shape and envelope settings will be used.</small>
+                    </div>
+                </div>
+            </div>
         </div>
         
         <div class="content-area">
@@ -547,6 +669,7 @@
                         <li><strong>Shift + drag</strong> inside a shape to resize it relative to the center</li>
                         <li><strong>Click a vertex</strong> to select it (turns green)</li>
                         <li><strong>Click the waveform</strong> to see angle indicators on the shape</li>
+                        <li><strong>Use keyboard keys</strong> (A-L, W-E-T-Y-U-O) to play notes as a piano</li>
                         <li>Use layers to create complex additive/subtractive audio combinations</li>
                     </ul>
                 </div>
