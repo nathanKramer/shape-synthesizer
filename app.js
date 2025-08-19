@@ -1653,25 +1653,47 @@ class ShapeEditor {
     }
     
     createKeyToNoteMapping() {
-        // Piano key mapping with QWERTY layout
-        // Lower row (white keys): A S D F G H J (C D E F G A B)
-        // Upper row (black keys): W E T Y U (C# D# F# G# A#)
+        // Extended piano key mapping using most alphabet keys
+        // Covers 3 octaves from C3 to B5
         return {
-            'a': { note: 'C', frequency: 261.63, octave: 4 },
-            'w': { note: 'C#', frequency: 277.18, octave: 4 },
-            's': { note: 'D', frequency: 293.66, octave: 4 },
-            'e': { note: 'D#', frequency: 311.13, octave: 4 },
-            'd': { note: 'E', frequency: 329.63, octave: 4 },
-            'f': { note: 'F', frequency: 349.23, octave: 4 },
-            't': { note: 'F#', frequency: 369.99, octave: 4 },
-            'g': { note: 'G', frequency: 392.00, octave: 4 },
-            'y': { note: 'G#', frequency: 415.30, octave: 4 },
-            'h': { note: 'A', frequency: 440.00, octave: 4 },
-            'u': { note: 'A#', frequency: 466.16, octave: 4 },
-            'j': { note: 'B', frequency: 493.88, octave: 4 },
-            'k': { note: 'C', frequency: 523.25, octave: 5 },
-            'o': { note: 'C#', frequency: 554.37, octave: 5 },
-            'l': { note: 'D', frequency: 587.33, octave: 5 }
+            // Octave 3 (lower)
+            'z': { note: 'C', frequency: 130.81, octave: 3 },
+            's': { note: 'C#', frequency: 138.59, octave: 3 },
+            'x': { note: 'D', frequency: 146.83, octave: 3 },
+            'd': { note: 'D#', frequency: 155.56, octave: 3 },
+            'c': { note: 'E', frequency: 164.81, octave: 3 },
+            'v': { note: 'F', frequency: 174.61, octave: 3 },
+            'g': { note: 'F#', frequency: 185.00, octave: 3 },
+            'b': { note: 'G', frequency: 196.00, octave: 3 },
+            'h': { note: 'G#', frequency: 207.65, octave: 3 },
+            'n': { note: 'A', frequency: 220.00, octave: 3 },
+            'j': { note: 'A#', frequency: 233.08, octave: 3 },
+            'm': { note: 'B', frequency: 246.94, octave: 3 },
+            
+            // Octave 4 (middle)
+            'q': { note: 'C', frequency: 261.63, octave: 4 },
+            '2': { note: 'C#', frequency: 277.18, octave: 4 },
+            'w': { note: 'D', frequency: 293.66, octave: 4 },
+            '3': { note: 'D#', frequency: 311.13, octave: 4 },
+            'e': { note: 'E', frequency: 329.63, octave: 4 },
+            'r': { note: 'F', frequency: 349.23, octave: 4 },
+            '5': { note: 'F#', frequency: 369.99, octave: 4 },
+            't': { note: 'G', frequency: 392.00, octave: 4 },
+            '6': { note: 'G#', frequency: 415.30, octave: 4 },
+            'y': { note: 'A', frequency: 440.00, octave: 4 },
+            '7': { note: 'A#', frequency: 466.16, octave: 4 },
+            'u': { note: 'B', frequency: 493.88, octave: 4 },
+            
+            // Octave 5 (higher)
+            'i': { note: 'C', frequency: 523.25, octave: 5 },
+            '9': { note: 'C#', frequency: 554.37, octave: 5 },
+            'o': { note: 'D', frequency: 587.33, octave: 5 },
+            '0': { note: 'D#', frequency: 622.25, octave: 5 },
+            'p': { note: 'E', frequency: 659.25, octave: 5 },
+            'a': { note: 'F', frequency: 698.46, octave: 5 },
+            'f': { note: 'F#', frequency: 739.99, octave: 5 },
+            'k': { note: 'G', frequency: 783.99, octave: 5 },
+            'l': { note: 'G#', frequency: 830.61, octave: 5 }
         };
     }
     
@@ -1719,32 +1741,25 @@ class ShapeEditor {
             await this.synthesizer.initAudio();
         }
         
-        // Get current layer's coefficients
-        const activeLayer = this.getActiveLayer();
-        if (!activeLayer || !activeLayer.shape.centerPoint || activeLayer.shape.vertices.length < 3) {
-            console.log('Active layer not ready for audio synthesis');
+        // Get combined coefficients from all layers (same as main synthesizer)
+        const combinedCoefficients = this.getCombinedCoefficients();
+        
+        if (!combinedCoefficients || combinedCoefficients.length === 0) {
+            console.log('No coefficients computed from any layers');
             return;
         }
         
-        // Compute Fourier coefficients for the active layer
-        const layerCoefficients = this.synthesizer.computeFourierCoefficients(
-            activeLayer.shape.vertices,
-            activeLayer.shape.centerPoint
-        );
-        
-        if (!layerCoefficients || layerCoefficients.length === 0) {
-            console.log('No coefficients computed for active layer');
-            return;
-        }
-        
-        console.log(`Found ${layerCoefficients.length} coefficients for note ${noteInfo.note}`);
+        console.log(`Found ${combinedCoefficients.length} combined coefficients for note ${noteInfo.note}`);
         
         // Scale coefficients to the note frequency
-        const scaledCoefficients = layerCoefficients.map(coeff => ({
+        // Pitch shift the entire synth: multiply all frequencies by the ratio of note frequency to reference
+        const referenceFrequency = 220; // A3 - same as default layer frequency
+        const pitchRatio = noteInfo.frequency / referenceFrequency;
+        
+        const scaledCoefficients = combinedCoefficients.map(coeff => ({
             ...coeff,
-            frequency: noteInfo.frequency * coeff.frequency, // coeff.frequency is the harmonic number
-            envelope: activeLayer.envelope,
-            harmonicNumber: coeff.frequency
+            frequency: coeff.frequency * pitchRatio, // Scale ALL frequencies by the same ratio
+            envelope: coeff.envelope || { attack: 0.1, decay: 0.2, sustain: 0.7, release: 0.5 }
         }));
         
         // Start synthesis for this note
