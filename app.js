@@ -247,6 +247,26 @@ class Shape {
             vertex.y = rotatedY + centerY;
         });
     }
+    
+    scaleShape(scaleFactor, scaleCenter) {
+        // Scale all vertices relative to the specified center point
+        const centerX = scaleCenter.x;
+        const centerY = scaleCenter.y;
+        
+        this.vertices.forEach(vertex => {
+            // Translate to origin relative to scale center
+            const x = vertex.x - centerX;
+            const y = vertex.y - centerY;
+            
+            // Apply scaling
+            const scaledX = x * scaleFactor;
+            const scaledY = y * scaleFactor;
+            
+            // Translate back
+            vertex.x = scaledX + centerX;
+            vertex.y = scaledY + centerY;
+        });
+    }
 }
 
 class Layer {
@@ -269,7 +289,7 @@ class Layer {
         };
     }
     
-    draw(ctx, selectedAngle = null, isDragging = false, isRotating = false) {
+    draw(ctx, selectedAngle = null, isDragging = false, isRotating = false, isResizing = false) {
         if (!this.isVisible) return;
         
         ctx.save();
@@ -280,6 +300,9 @@ class Layer {
             if (isRotating) {
                 ctx.shadowColor = '#ff9800'; // Orange for rotation
                 ctx.shadowBlur = 15;
+            } else if (isResizing) {
+                ctx.shadowColor = '#9c27b0'; // Purple for resizing
+                ctx.shadowBlur = 12;
             } else {
                 ctx.shadowColor = '#4caf50'; // Green for moving
                 ctx.shadowBlur = 10;
@@ -607,6 +630,8 @@ class ShapeEditor {
         this.lastMousePos = null; // Track mouse position for shape dragging
         this.isRotating = false; // Track if we're in rotation mode
         this.rotationCenter = null; // Center point for rotation
+        this.isResizing = false; // Track if we're in resize mode
+        this.initialDistance = null; // Initial distance from center for scaling
         this.synthesizer = new AudioSynthesizer();
         this.spectrumCanvas = document.getElementById('spectrumCanvas');
         this.spectrumCtx = this.spectrumCanvas.getContext('2d');
@@ -724,6 +749,7 @@ class ShapeEditor {
         
         const vertex = activeLayer.shape.getVertexAt(pos.x, pos.y);
         const isCtrlPressed = e.ctrlKey || e.metaKey; // Support both Ctrl and Cmd
+        const isShiftPressed = e.shiftKey;
         
         if (vertex) {
             // Clicking on a vertex - start vertex dragging
@@ -734,6 +760,7 @@ class ShapeEditor {
             this.selectedVertex = vertex;
             this.draggedShape = null;
             this.isRotating = false;
+            this.isResizing = false;
         } else if (activeLayer.shape.isPointInside(pos.x, pos.y)) {
             // Clicking inside the shape
             activeLayer.shape.deselectAll();
@@ -745,10 +772,23 @@ class ShapeEditor {
             if (isCtrlPressed) {
                 // Control + drag = rotation mode
                 this.isRotating = true;
+                this.isResizing = false;
                 this.rotationCenter = activeLayer.shape.centerPoint;
+            } else if (isShiftPressed) {
+                // Shift + drag = resize mode
+                this.isResizing = true;
+                this.isRotating = false;
+                this.rotationCenter = activeLayer.shape.centerPoint;
+                // Calculate initial distance from center
+                if (this.rotationCenter) {
+                    const dx = pos.x - this.rotationCenter.x;
+                    const dy = pos.y - this.rotationCenter.y;
+                    this.initialDistance = Math.sqrt(dx * dx + dy * dy);
+                }
             } else {
                 // Normal drag = move mode
                 this.isRotating = false;
+                this.isResizing = false;
             }
         } else {
             // Clicking outside - add vertex or deselect
@@ -771,6 +811,7 @@ class ShapeEditor {
     handleMouseMove(e) {
         const pos = this.getMousePos(e);
         const isCtrlPressed = e.ctrlKey || e.metaKey;
+        const isShiftPressed = e.shiftKey;
         
         if (this.draggedVertex) {
             // Dragging a vertex
@@ -803,6 +844,30 @@ class ShapeEditor {
                 this.lastMousePos = pos;
                 this.updateAudio();
                 this.draw();
+            } else if (this.isResizing && this.rotationCenter && this.initialDistance) {
+                // Resizing the shape
+                this.canvas.style.cursor = 'nw-resize';
+                
+                // Calculate current distance from center
+                const centerX = this.rotationCenter.x;
+                const centerY = this.rotationCenter.y;
+                const dx = pos.x - centerX;
+                const dy = pos.y - centerY;
+                const currentDistance = Math.sqrt(dx * dx + dy * dy);
+                
+                // Calculate scale factor (with minimum to prevent inversion)
+                const scaleFactor = Math.max(0.1, currentDistance / this.initialDistance);
+                
+                // Apply scaling relative to the last frame
+                const lastDx = this.lastMousePos.x - centerX;
+                const lastDy = this.lastMousePos.y - centerY;
+                const lastDistance = Math.sqrt(lastDx * lastDx + lastDy * lastDy);
+                const deltaScale = currentDistance / lastDistance;
+                
+                this.draggedShape.shape.scaleShape(deltaScale, this.rotationCenter);
+                this.lastMousePos = pos;
+                this.updateAudio();
+                this.draw();
             } else {
                 // Moving the shape
                 this.canvas.style.cursor = 'grabbing';
@@ -822,8 +887,14 @@ class ShapeEditor {
                 if (vertex) {
                     this.canvas.style.cursor = 'grab';
                 } else if (activeLayer.shape.isPointInside(pos.x, pos.y)) {
-                    // Show different cursor for rotation vs move
-                    this.canvas.style.cursor = isCtrlPressed ? 'alias' : 'move';
+                    // Show different cursor for different interaction modes
+                    if (isCtrlPressed) {
+                        this.canvas.style.cursor = 'alias'; // Rotation
+                    } else if (isShiftPressed) {
+                        this.canvas.style.cursor = 'nw-resize'; // Resize
+                    } else {
+                        this.canvas.style.cursor = 'move'; // Move
+                    }
                 } else {
                     this.canvas.style.cursor = 'crosshair';
                 }
@@ -841,7 +912,9 @@ class ShapeEditor {
             this.draggedShape = null;
             this.lastMousePos = null;
             this.isRotating = false;
+            this.isResizing = false;
             this.rotationCenter = null;
+            this.initialDistance = null;
         }
         
         // Reset cursor
@@ -941,35 +1014,26 @@ class ShapeEditor {
                 </div>
                 <div class="layer-envelope">
                     <label style="font-size: 11px; color: #6c757d; margin-bottom: 8px; display: block; font-weight: bold;">ADSR Envelope</label>
-                    <div class="envelope-controls">
-                        <div class="envelope-param">
-                            <label>A</label>
-                            <input type="range" min="0.01" max="2.0" step="0.01" value="${layer.envelope.attack}" 
-                                   onchange="editor.updateLayerEnvelope(${index}, 'attack', this.value)">
-                            <span>${layer.envelope.attack}s</span>
-                        </div>
-                        <div class="envelope-param">
-                            <label>D</label>
-                            <input type="range" min="0.01" max="2.0" step="0.01" value="${layer.envelope.decay}" 
-                                   onchange="editor.updateLayerEnvelope(${index}, 'decay', this.value)">
-                            <span>${layer.envelope.decay}s</span>
-                        </div>
-                        <div class="envelope-param">
-                            <label>S</label>
-                            <input type="range" min="0.0" max="1.0" step="0.01" value="${layer.envelope.sustain}" 
-                                   onchange="editor.updateLayerEnvelope(${index}, 'sustain', this.value)">
-                            <span>${(layer.envelope.sustain * 100).toFixed(0)}%</span>
-                        </div>
-                        <div class="envelope-param">
-                            <label>R</label>
-                            <input type="range" min="0.01" max="5.0" step="0.01" value="${layer.envelope.release}" 
-                                   onchange="editor.updateLayerEnvelope(${index}, 'release', this.value)">
-                            <span>${layer.envelope.release}s</span>
-                        </div>
+                    <canvas class="envelope-canvas" 
+                            width="280" 
+                            height="80" 
+                            data-layer-index="${index}"
+                            style="border: 1px solid #ddd; border-radius: 4px; cursor: pointer; background: #fff;">
+                    </canvas>
+                    <div class="envelope-values">
+                        <span>A: ${layer.envelope.attack.toFixed(2)}s</span>
+                        <span>D: ${layer.envelope.decay.toFixed(2)}s</span>
+                        <span>S: ${(layer.envelope.sustain * 100).toFixed(0)}%</span>
+                        <span>R: ${layer.envelope.release.toFixed(2)}s</span>
                     </div>
                 </div>
             `;
             layerList.appendChild(layerDiv);
+            
+            // Set up envelope canvas after adding to DOM
+            setTimeout(() => {
+                this.setupEnvelopeCanvas(index);
+            }, 0);
         });
         
         // Show empty state if no layers
@@ -985,7 +1049,8 @@ class ShapeEditor {
         this.layers.forEach(layer => {
             const isDragging = this.draggedShape === layer;
             const isRotating = isDragging && this.isRotating;
-            layer.draw(this.ctx, this.selectedAngle, isDragging, isRotating);
+            const isResizing = isDragging && this.isResizing;
+            layer.draw(this.ctx, this.selectedAngle, isDragging, isRotating, isResizing);
         });
     }
     
@@ -1130,6 +1195,225 @@ class ShapeEditor {
                 // Update audio with new envelope
                 this.updateAudio();
             }
+        }
+    }
+    
+    setupEnvelopeCanvas(layerIndex) {
+        const canvas = document.querySelector(`canvas[data-layer-index="${layerIndex}"]`);
+        if (!canvas) return;
+        
+        const ctx = canvas.getContext('2d');
+        const layer = this.layers[layerIndex];
+        
+        // Draw initial envelope
+        this.drawEnvelope(ctx, layer.envelope);
+        
+        // Set up mouse interaction
+        let isDragging = false;
+        let dragPhase = null; // 'attack', 'decay', 'sustain', 'release'
+        
+        canvas.addEventListener('mousedown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // Determine which phase is being dragged
+            dragPhase = this.getEnvelopePhase(x, y, canvas.width, canvas.height, layer.envelope);
+            if (dragPhase) {
+                isDragging = true;
+                this.updateEnvelopeFromMouse(layerIndex, dragPhase, x, y, canvas.width, canvas.height);
+            }
+        });
+        
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isDragging || !dragPhase) return;
+            
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            this.updateEnvelopeFromMouse(layerIndex, dragPhase, x, y, canvas.width, canvas.height);
+        });
+        
+        canvas.addEventListener('mouseup', () => {
+            isDragging = false;
+            dragPhase = null;
+        });
+        
+        canvas.addEventListener('mouseleave', () => {
+            isDragging = false;
+            dragPhase = null;
+        });
+    }
+    
+    drawEnvelope(ctx, envelope) {
+        const width = ctx.canvas.width;
+        const height = ctx.canvas.height;
+        const padding = 10;
+        const drawWidth = width - padding * 2;
+        const drawHeight = height - padding * 2;
+        
+        // Clear canvas
+        ctx.clearRect(0, 0, width, height);
+        
+        // Draw background grid
+        ctx.strokeStyle = '#f0f0f0';
+        ctx.lineWidth = 1;
+        for (let i = 1; i < 4; i++) {
+            const y = padding + (drawHeight / 4) * i;
+            ctx.beginPath();
+            ctx.moveTo(padding, y);
+            ctx.lineTo(width - padding, y);
+            ctx.stroke();
+        }
+        
+        // Calculate time segments
+        const totalTime = envelope.attack + envelope.decay + 1.0 + envelope.release; // 1.0s sustain for display
+        const attackX = padding + (envelope.attack / totalTime) * drawWidth;
+        const decayX = padding + ((envelope.attack + envelope.decay) / totalTime) * drawWidth;
+        const sustainX = padding + ((envelope.attack + envelope.decay + 1.0) / totalTime) * drawWidth;
+        const releaseX = width - padding;
+        
+        // Calculate Y positions
+        const startY = height - padding;
+        const peakY = padding;
+        const sustainY = padding + (1 - envelope.sustain) * drawHeight;
+        const endY = height - padding;
+        
+        // Draw envelope curve
+        ctx.strokeStyle = '#007bff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        
+        // Attack phase
+        ctx.moveTo(padding, startY);
+        ctx.lineTo(attackX, peakY);
+        
+        // Decay phase
+        ctx.lineTo(decayX, sustainY);
+        
+        // Sustain phase
+        ctx.lineTo(sustainX, sustainY);
+        
+        // Release phase
+        ctx.lineTo(releaseX, endY);
+        
+        ctx.stroke();
+        
+        // Draw control points
+        ctx.fillStyle = '#007bff';
+        const pointRadius = 4;
+        
+        // Attack point
+        ctx.beginPath();
+        ctx.arc(attackX, peakY, pointRadius, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Decay point (end of decay/start of sustain)
+        ctx.beginPath();
+        ctx.arc(decayX, sustainY, pointRadius, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Sustain level point
+        ctx.beginPath();
+        ctx.arc(sustainX, sustainY, pointRadius, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Release point
+        ctx.beginPath();
+        ctx.arc(releaseX, endY, pointRadius, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Draw phase labels
+        ctx.fillStyle = '#666';
+        ctx.font = '10px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('A', attackX, height - 2);
+        ctx.fillText('D', decayX, height - 2);
+        ctx.fillText('S', sustainX, height - 2);
+        ctx.fillText('R', releaseX, height - 2);
+    }
+    
+    getEnvelopePhase(mouseX, mouseY, canvasWidth, canvasHeight, envelope) {
+        const padding = 10;
+        const drawWidth = canvasWidth - padding * 2;
+        const totalTime = envelope.attack + envelope.decay + 1.0 + envelope.release;
+        
+        const attackX = padding + (envelope.attack / totalTime) * drawWidth;
+        const decayX = padding + ((envelope.attack + envelope.decay) / totalTime) * drawWidth;
+        const sustainX = padding + ((envelope.attack + envelope.decay + 1.0) / totalTime) * drawWidth;
+        
+        const threshold = 15; // Pixel threshold for clicking near control points
+        
+        if (Math.abs(mouseX - attackX) < threshold) return 'attack';
+        if (Math.abs(mouseX - decayX) < threshold) return 'decay';
+        if (Math.abs(mouseX - sustainX) < threshold) return 'sustain';
+        if (mouseX > sustainX) return 'release';
+        
+        return null;
+    }
+    
+    updateEnvelopeFromMouse(layerIndex, phase, mouseX, mouseY, canvasWidth, canvasHeight) {
+        const layer = this.layers[layerIndex];
+        const padding = 10;
+        const drawHeight = canvasHeight - padding * 2;
+        
+        // Normalize mouse Y to 0-1 range (inverted because canvas Y increases downward)
+        const normalizedY = Math.max(0, Math.min(1, 1 - (mouseY - padding) / drawHeight));
+        
+        switch (phase) {
+            case 'attack':
+                // Attack time based on X position (0.01 to 2.0 seconds)
+                const attackTime = Math.max(0.01, Math.min(2.0, ((mouseX - padding) / (canvasWidth - padding * 2)) * 2.0));
+                layer.envelope.attack = attackTime;
+                break;
+                
+            case 'decay':
+                // Decay time and sustain level
+                const decayTime = Math.max(0.01, Math.min(2.0, ((mouseX - padding) / (canvasWidth - padding * 2)) * 2.0));
+                layer.envelope.decay = decayTime;
+                layer.envelope.sustain = normalizedY;
+                break;
+                
+            case 'sustain':
+                // Only sustain level (Y position)
+                layer.envelope.sustain = normalizedY;
+                break;
+                
+            case 'release':
+                // Release time based on distance from sustain end
+                const releaseTime = Math.max(0.01, Math.min(5.0, ((mouseX - padding) / (canvasWidth - padding * 2)) * 5.0));
+                layer.envelope.release = releaseTime;
+                break;
+        }
+        
+        // Redraw envelope
+        const canvas = document.querySelector(`canvas[data-layer-index="${layerIndex}"]`);
+        if (canvas) {
+            const ctx = canvas.getContext('2d');
+            this.drawEnvelope(ctx, layer.envelope);
+            
+            // Update value display
+            this.updateEnvelopeValues(layerIndex);
+            
+            // Update audio
+            this.updateAudio();
+        }
+    }
+    
+    updateEnvelopeValues(layerIndex) {
+        const layer = this.layers[layerIndex];
+        const canvas = document.querySelector(`canvas[data-layer-index="${layerIndex}"]`);
+        if (!canvas) return;
+        
+        const valuesDiv = canvas.parentNode.querySelector('.envelope-values');
+        if (valuesDiv) {
+            valuesDiv.innerHTML = `
+                <span>A: ${layer.envelope.attack.toFixed(2)}s</span>
+                <span>D: ${layer.envelope.decay.toFixed(2)}s</span>
+                <span>S: ${(layer.envelope.sustain * 100).toFixed(0)}%</span>
+                <span>R: ${layer.envelope.release.toFixed(2)}s</span>
+            `;
         }
     }
     

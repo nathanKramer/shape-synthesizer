@@ -365,58 +365,24 @@
             margin-top: 8px;
         }
         
-        .envelope-controls {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 12px;
-        }
-        
-        .envelope-param {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 4px;
-        }
-        
-        .envelope-param label {
-            font-size: 11px;
-            font-weight: bold;
-            color: #495057;
-            margin: 0;
-        }
-        
-        .envelope-param input[type="range"] {
+        .envelope-canvas {
             width: 100%;
-            height: 4px;
-            border-radius: 2px;
-            background: #ddd;
-            outline: none;
-            margin: 2px 0;
+            max-width: 280px;
+            height: 80px;
+            display: block;
+            margin: 0 auto 8px auto;
         }
         
-        .envelope-param input[type="range"]::-webkit-slider-thumb {
-            appearance: none;
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            background: #007bff;
-            cursor: pointer;
-        }
-        
-        .envelope-param input[type="range"]::-moz-range-thumb {
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            background: #007bff;
-            cursor: pointer;
-            border: none;
-        }
-        
-        .envelope-param span {
+        .envelope-values {
+            display: flex;
+            justify-content: space-between;
             font-size: 10px;
             color: #6c757d;
-            min-height: 12px;
-            text-align: center;
+            margin-top: 4px;
+        }
+        
+        .envelope-values span {
+            font-weight: 500;
         }
         
         /* Responsive Design */
@@ -498,9 +464,13 @@
                 justify-content: center;
             }
             
-            .envelope-controls {
-                grid-template-columns: repeat(2, 1fr);
-                gap: 8px;
+            .envelope-canvas {
+                max-width: 250px;
+                height: 70px;
+            }
+            
+            .envelope-values {
+                font-size: 9px;
             }
         }
         
@@ -574,6 +544,7 @@
                         <li><strong>Drag vertices</strong> to move them and change the waveform</li>
                         <li><strong>Click inside a shape</strong> to drag the entire shape</li>
                         <li><strong>Ctrl + drag</strong> inside a shape to rotate it around the center</li>
+                        <li><strong>Shift + drag</strong> inside a shape to resize it relative to the center</li>
                         <li><strong>Click a vertex</strong> to select it (turns green)</li>
                         <li><strong>Click the waveform</strong> to see angle indicators on the shape</li>
                         <li>Use layers to create complex additive/subtractive audio combinations</li>
