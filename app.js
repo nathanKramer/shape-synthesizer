@@ -224,11 +224,8 @@ class Shape {
             vertex.y += deltaY;
         });
         
-        // Move center point if it exists
-        if (this.centerPoint) {
-            this.centerPoint.x += deltaX;
-            this.centerPoint.y += deltaY;
-        }
+        // Center point stays static - don't move it
+        // This way moving shapes changes their relationship to the fixed center
     }
 }
 
