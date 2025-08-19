@@ -247,7 +247,7 @@ class Layer {
         if (!this.isVisible) return;
         
         ctx.save();
-        ctx.globalAlpha = this.opacity * (this.isActive ? 1.0 : 0.7);
+        ctx.globalAlpha = this.opacity * (this.isActive ? 1.0 : 0.3);
         
         // Add visual feedback if this layer is being dragged
         if (isDragging) {
