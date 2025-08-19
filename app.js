@@ -227,6 +227,26 @@ class Shape {
         // Center point stays static - don't move it
         // This way moving shapes changes their relationship to the fixed center
     }
+    
+    rotateShape(angle, rotationCenter) {
+        // Rotate all vertices around the specified center point
+        const centerX = rotationCenter.x;
+        const centerY = rotationCenter.y;
+        
+        this.vertices.forEach(vertex => {
+            // Translate to origin relative to rotation center
+            const x = vertex.x - centerX;
+            const y = vertex.y - centerY;
+            
+            // Apply rotation
+            const rotatedX = x * Math.cos(angle) - y * Math.sin(angle);
+            const rotatedY = x * Math.sin(angle) + y * Math.cos(angle);
+            
+            // Translate back
+            vertex.x = rotatedX + centerX;
+            vertex.y = rotatedY + centerY;
+        });
+    }
 }
 
 class Layer {
@@ -240,22 +260,32 @@ class Layer {
         this.opacity = 1.0;
     }
     
-    draw(ctx, selectedAngle = null, isDragging = false) {
+    draw(ctx, selectedAngle = null, isDragging = false, isRotating = false) {
         if (!this.isVisible) return;
         
         ctx.save();
         ctx.globalAlpha = this.opacity * (this.isActive ? 1.0 : 0.3);
         
-        // Add visual feedback if this layer is being dragged
+        // Add visual feedback based on interaction mode
         if (isDragging) {
-            ctx.shadowColor = '#4caf50';
-            ctx.shadowBlur = 10;
+            if (isRotating) {
+                ctx.shadowColor = '#ff9800'; // Orange for rotation
+                ctx.shadowBlur = 15;
+            } else {
+                ctx.shadowColor = '#4caf50'; // Green for moving
+                ctx.shadowBlur = 10;
+            }
             ctx.shadowOffsetX = 2;
             ctx.shadowOffsetY = 2;
         }
         
         this.shape.draw(ctx, selectedAngle);
         ctx.restore();
+        
+        // Draw rotation center indicator when rotating
+        if (isRotating && this.shape.centerPoint) {
+            this.drawRotationIndicator(ctx);
+        }
         
         // Draw layer indicator
         if (this.isActive) {
@@ -266,6 +296,53 @@ class Layer {
         if (this.isSubtractive && this.shape.closed) {
             this.drawSubtractiveIndicator(ctx);
         }
+    }
+    
+    drawRotationIndicator(ctx) {
+        if (!this.shape.centerPoint) return;
+        
+        const centerX = this.shape.centerPoint.x;
+        const centerY = this.shape.centerPoint.y;
+        
+        ctx.save();
+        ctx.strokeStyle = '#ff9800';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        
+        // Draw rotation circles around center
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 20, 0, Math.PI * 2);
+        ctx.stroke();
+        
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 35, 0, Math.PI * 2);
+        ctx.stroke();
+        
+        // Draw rotation arrows
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#ff9800';
+        
+        // Small arrow indicators
+        const arrowSize = 6;
+        for (let i = 0; i < 4; i++) {
+            const angle = (i * Math.PI) / 2 + Math.PI / 4;
+            const radius = 27;
+            const x = centerX + Math.cos(angle) * radius;
+            const y = centerY + Math.sin(angle) * radius;
+            
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angle + Math.PI / 2);
+            ctx.beginPath();
+            ctx.moveTo(-arrowSize/2, -arrowSize);
+            ctx.lineTo(arrowSize/2, -arrowSize);
+            ctx.lineTo(0, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+        
+        ctx.restore();
     }
     
     drawActiveIndicator(ctx) {
@@ -489,6 +566,8 @@ class ShapeEditor {
         this.selectedVertex = null;
         this.draggedShape = null; // Track if we're dragging a whole shape
         this.lastMousePos = null; // Track mouse position for shape dragging
+        this.isRotating = false; // Track if we're in rotation mode
+        this.rotationCenter = null; // Center point for rotation
         this.synthesizer = new AudioSynthesizer();
         this.spectrumCanvas = document.getElementById('spectrumCanvas');
         this.spectrumCtx = this.spectrumCanvas.getContext('2d');
@@ -609,6 +688,7 @@ class ShapeEditor {
         if (!activeLayer) return;
         
         const vertex = activeLayer.shape.getVertexAt(pos.x, pos.y);
+        const isCtrlPressed = e.ctrlKey || e.metaKey; // Support both Ctrl and Cmd
         
         if (vertex) {
             // Clicking on a vertex - start vertex dragging
@@ -617,20 +697,31 @@ class ShapeEditor {
             vertex.dragging = true;
             this.draggedVertex = vertex;
             this.selectedVertex = vertex;
-            this.draggedShape = null; // Not dragging shape
+            this.draggedShape = null;
+            this.isRotating = false;
         } else if (activeLayer.shape.isPointInside(pos.x, pos.y)) {
-            // Clicking inside the shape - start shape dragging
+            // Clicking inside the shape
             activeLayer.shape.deselectAll();
             this.selectedVertex = null;
             this.draggedVertex = null;
             this.draggedShape = activeLayer;
             this.lastMousePos = pos;
+            
+            if (isCtrlPressed) {
+                // Control + drag = rotation mode
+                this.isRotating = true;
+                this.rotationCenter = activeLayer.shape.centerPoint;
+            } else {
+                // Normal drag = move mode
+                this.isRotating = false;
+            }
         } else {
             // Clicking outside - add vertex or deselect
             activeLayer.shape.deselectAll();
             this.selectedVertex = null;
             this.draggedVertex = null;
             this.draggedShape = null;
+            this.isRotating = false;
             
             if (!activeLayer.shape.closed) {
                 activeLayer.shape.addVertex(pos.x, pos.y);
@@ -644,6 +735,7 @@ class ShapeEditor {
     
     handleMouseMove(e) {
         const pos = this.getMousePos(e);
+        const isCtrlPressed = e.ctrlKey || e.metaKey;
         
         if (this.draggedVertex) {
             // Dragging a vertex
@@ -652,15 +744,41 @@ class ShapeEditor {
             this.updateAudio();
             this.draw();
         } else if (this.draggedShape && this.lastMousePos) {
-            // Dragging a whole shape
-            this.canvas.style.cursor = 'grabbing';
-            const deltaX = pos.x - this.lastMousePos.x;
-            const deltaY = pos.y - this.lastMousePos.y;
-            
-            this.draggedShape.shape.moveShape(deltaX, deltaY);
-            this.lastMousePos = pos;
-            this.updateAudio();
-            this.draw();
+            if (this.isRotating && this.rotationCenter) {
+                // Rotating the shape
+                this.canvas.style.cursor = 'grabbing';
+                
+                // Calculate rotation angle based on mouse movement
+                const centerX = this.rotationCenter.x;
+                const centerY = this.rotationCenter.y;
+                
+                // Calculate angles from center to old and new mouse positions
+                const oldAngle = Math.atan2(this.lastMousePos.y - centerY, this.lastMousePos.x - centerX);
+                const newAngle = Math.atan2(pos.y - centerY, pos.x - centerX);
+                
+                // Calculate rotation delta
+                let rotationDelta = newAngle - oldAngle;
+                
+                // Normalize angle to avoid large jumps
+                if (rotationDelta > Math.PI) rotationDelta -= 2 * Math.PI;
+                if (rotationDelta < -Math.PI) rotationDelta += 2 * Math.PI;
+                
+                // Apply rotation
+                this.draggedShape.shape.rotateShape(rotationDelta, this.rotationCenter);
+                this.lastMousePos = pos;
+                this.updateAudio();
+                this.draw();
+            } else {
+                // Moving the shape
+                this.canvas.style.cursor = 'grabbing';
+                const deltaX = pos.x - this.lastMousePos.x;
+                const deltaY = pos.y - this.lastMousePos.y;
+                
+                this.draggedShape.shape.moveShape(deltaX, deltaY);
+                this.lastMousePos = pos;
+                this.updateAudio();
+                this.draw();
+            }
         } else {
             // Update cursor based on hover state
             const activeLayer = this.getActiveLayer();
@@ -669,7 +787,8 @@ class ShapeEditor {
                 if (vertex) {
                     this.canvas.style.cursor = 'grab';
                 } else if (activeLayer.shape.isPointInside(pos.x, pos.y)) {
-                    this.canvas.style.cursor = 'move';
+                    // Show different cursor for rotation vs move
+                    this.canvas.style.cursor = isCtrlPressed ? 'alias' : 'move';
                 } else {
                     this.canvas.style.cursor = 'crosshair';
                 }
@@ -686,6 +805,8 @@ class ShapeEditor {
         if (this.draggedShape) {
             this.draggedShape = null;
             this.lastMousePos = null;
+            this.isRotating = false;
+            this.rotationCenter = null;
         }
         
         // Reset cursor
@@ -744,13 +865,33 @@ class ShapeEditor {
         this.layers.forEach((layer, index) => {
             const layerDiv = document.createElement('div');
             layerDiv.className = `layer-item ${layer.isActive ? 'active' : ''}`;
+            const modeClass = layer.isSubtractive ? 'subtractive' : 'additive';
+            const modeSymbol = layer.isSubtractive ? '-' : '+';
+            const toggleText = layer.isSubtractive ? 'Make +' : 'Make -';
+            const toggleClass = layer.isSubtractive ? 'additive' : 'subtractive';
+            
             layerDiv.innerHTML = `
-                <span>${layer.name} ${layer.isSubtractive ? '(-)' : '(+)'}</span>
-                <button onclick="editor.setActiveLayer(${index})">Select</button>
-                ${this.layers.length > 1 ? `<button onclick="editor.deleteActiveLayer()">Delete</button>` : ''}
+                <div class="layer-info">
+                    <div class="layer-mode-badge ${modeClass}">${modeSymbol}</div>
+                    <span>${layer.name}</span>
+                </div>
+                <div class="layer-actions">
+                    <button class="secondary" onclick="editor.setActiveLayer(${index})" ${layer.isActive ? 'disabled' : ''}>
+                        ${layer.isActive ? '✓ Active' : 'Select'}
+                    </button>
+                    <button class="${toggleClass}" onclick="editor.toggleLayerMode(${index})" title="Toggle additive/subtractive mode">
+                        ${toggleText}
+                    </button>
+                    ${this.layers.length > 1 ? `<button class="danger" onclick="editor.deleteLayer(${index})" title="Delete layer">🗑️</button>` : ''}
+                </div>
             `;
             layerList.appendChild(layerDiv);
         });
+        
+        // Show empty state if no layers
+        if (this.layers.length === 0) {
+            layerList.innerHTML = '<div style="text-align: center; color: #6c757d; padding: 20px;">No layers yet. Click "Add New Layer" to get started!</div>';
+        }
     }
     
     draw() {
@@ -759,7 +900,8 @@ class ShapeEditor {
         // Draw all layers
         this.layers.forEach(layer => {
             const isDragging = this.draggedShape === layer;
-            layer.draw(this.ctx, this.selectedAngle, isDragging);
+            const isRotating = isDragging && this.isRotating;
+            layer.draw(this.ctx, this.selectedAngle, isDragging, isRotating);
         });
     }
     
@@ -821,13 +963,28 @@ class ShapeEditor {
         }
     }
     
-    deleteActiveLayer() {
+    toggleLayerMode(index) {
+        if (index >= 0 && index < this.layers.length) {
+            this.layers[index].isSubtractive = !this.layers[index].isSubtractive;
+            this.updateAudio();
+            this.updateUI();
+            this.draw();
+        }
+    }
+    
+    deleteLayer(index) {
         if (this.layers.length <= 1) return; // Keep at least one layer
         
-        this.layers.splice(this.activeLayerIndex, 1);
-        this.activeLayerIndex = Math.min(this.activeLayerIndex, this.layers.length - 1);
+        this.layers.splice(index, 1);
+        
+        // Adjust active layer index if necessary
+        if (index <= this.activeLayerIndex) {
+            this.activeLayerIndex = Math.max(0, this.activeLayerIndex - 1);
+        }
         
         if (this.layers.length > 0) {
+            // Make sure we have an active layer
+            this.layers.forEach(layer => layer.isActive = false);
             this.layers[this.activeLayerIndex].isActive = true;
         }
         
@@ -836,6 +993,10 @@ class ShapeEditor {
         this.updateAudio();
         this.updateUI();
         this.draw();
+    }
+    
+    deleteActiveLayer() {
+        this.deleteLayer(this.activeLayerIndex);
     }
     
     async toggleAudio() {
