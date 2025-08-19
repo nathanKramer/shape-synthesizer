@@ -3,6 +3,7 @@ class Vertex {
         this.x = x;
         this.y = y;
         this.radius = 6;
+        this.clickRadius = 12; // Larger hit area for easier clicking
         this.selected = false;
         this.dragging = false;
     }
@@ -20,7 +21,7 @@ class Vertex {
     contains(x, y) {
         const dx = x - this.x;
         const dy = y - this.y;
-        return Math.sqrt(dx * dx + dy * dy) <= this.radius;
+        return Math.sqrt(dx * dx + dy * dy) <= this.clickRadius;
     }
     
     moveTo(x, y) {
@@ -192,6 +193,116 @@ class Shape {
     
     deselectAll() {
         this.vertices.forEach(vertex => vertex.selected = false);
+    }
+    
+    isPointInside(x, y) {
+        if (!this.closed || this.vertices.length < 3) return false;
+        
+        // Ray casting algorithm to determine if point is inside polygon
+        let inside = false;
+        let j = this.vertices.length - 1;
+        
+        for (let i = 0; i < this.vertices.length; j = i++) {
+            const xi = this.vertices[i].x;
+            const yi = this.vertices[i].y;
+            const xj = this.vertices[j].x;
+            const yj = this.vertices[j].y;
+            
+            if (((yi > y) !== (yj > y)) && 
+                (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) {
+                inside = !inside;
+            }
+        }
+        
+        return inside;
+    }
+    
+    moveShape(deltaX, deltaY) {
+        // Move all vertices by the delta amount
+        this.vertices.forEach(vertex => {
+            vertex.x += deltaX;
+            vertex.y += deltaY;
+        });
+        
+        // Move center point if it exists
+        if (this.centerPoint) {
+            this.centerPoint.x += deltaX;
+            this.centerPoint.y += deltaY;
+        }
+    }
+}
+
+class Layer {
+    constructor(id, name = `Layer ${id}`) {
+        this.id = id;
+        this.name = name;
+        this.shape = new Shape();
+        this.isSubtractive = true; // Default to subtractive
+        this.isVisible = true;
+        this.isActive = false;
+        this.opacity = 1.0;
+    }
+    
+    draw(ctx, selectedAngle = null, isDragging = false) {
+        if (!this.isVisible) return;
+        
+        ctx.save();
+        ctx.globalAlpha = this.opacity * (this.isActive ? 1.0 : 0.7);
+        
+        // Add visual feedback if this layer is being dragged
+        if (isDragging) {
+            ctx.shadowColor = '#4caf50';
+            ctx.shadowBlur = 10;
+            ctx.shadowOffsetX = 2;
+            ctx.shadowOffsetY = 2;
+        }
+        
+        this.shape.draw(ctx, selectedAngle);
+        ctx.restore();
+        
+        // Draw layer indicator
+        if (this.isActive) {
+            this.drawActiveIndicator(ctx);
+        }
+        
+        // Draw subtractive indicator
+        if (this.isSubtractive && this.shape.closed) {
+            this.drawSubtractiveIndicator(ctx);
+        }
+    }
+    
+    drawActiveIndicator(ctx) {
+        // Draw a small indicator in the corner to show active layer
+        ctx.save();
+        ctx.fillStyle = '#4caf50';
+        ctx.font = '12px Arial';
+        ctx.fillText(`Active: ${this.name}`, 10, 25);
+        ctx.restore();
+    }
+    
+    drawSubtractiveIndicator(ctx) {
+        if (!this.shape.centerPoint || this.shape.vertices.length < 3) return;
+        
+        // Draw a minus sign near the center to indicate subtraction
+        const centerX = this.shape.centerPoint.x;
+        const centerY = this.shape.centerPoint.y;
+        
+        ctx.save();
+        ctx.strokeStyle = '#ff4444';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(centerX - 8, centerY);
+        ctx.lineTo(centerX + 8, centerY);
+        ctx.stroke();
+        ctx.restore();
+    }
+    
+    clear() {
+        this.shape.clear();
+    }
+    
+    createCircle(centerX, centerY, radius) {
+        this.shape.createCircle(centerX, centerY, radius);
     }
 }
 
@@ -374,9 +485,13 @@ class ShapeEditor {
     constructor(canvas) {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
-        this.shape = new Shape();
+        this.layers = [];
+        this.activeLayerIndex = 0;
+        this.nextLayerId = 1;
         this.draggedVertex = null;
         this.selectedVertex = null;
+        this.draggedShape = null; // Track if we're dragging a whole shape
+        this.lastMousePos = null; // Track mouse position for shape dragging
         this.synthesizer = new AudioSynthesizer();
         this.spectrumCanvas = document.getElementById('spectrumCanvas');
         this.spectrumCtx = this.spectrumCanvas.getContext('2d');
@@ -385,10 +500,11 @@ class ShapeEditor {
         this.animationId = null;
         this.currentCoefficients = [];
         this.selectedAngle = null; // Angle selected from waveform click
+        this.isDraggingWaveform = false; // Track waveform drag state
         
         this.setupEventListeners();
         this.setupUI();
-        this.createInitialShape();
+        this.createInitialLayer();
         this.draw();
         this.startSpectrumAnimation();
     }
@@ -399,41 +515,65 @@ class ShapeEditor {
         this.canvas.addEventListener('mouseup', (e) => this.handleMouseUp(e));
         this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
         
-        this.waveformCanvas.addEventListener('click', (e) => this.handleWaveformClick(e));
+        this.waveformCanvas.addEventListener('mousedown', (e) => this.handleWaveformMouseDown(e));
+        this.waveformCanvas.addEventListener('mousemove', (e) => this.handleWaveformMouseMove(e));
+        this.waveformCanvas.addEventListener('mouseup', (e) => this.handleWaveformMouseUp(e));
+        this.waveformCanvas.addEventListener('mouseleave', (e) => this.handleWaveformMouseLeave(e));
     }
     
     setupUI() {
         document.getElementById('clearBtn').addEventListener('click', () => {
-            this.shape.clear();
-            this.selectedVertex = null;
-            this.selectedAngle = null;
-            this.synthesizer.stopSynthesis();
-            this.updatePlayButton();
-            this.updateUI();
-            this.draw();
+            const activeLayer = this.getActiveLayer();
+            if (activeLayer) {
+                activeLayer.clear();
+                this.selectedVertex = null;
+                this.selectedAngle = null;
+                this.synthesizer.stopSynthesis();
+                this.updatePlayButton();
+                this.updateAudio();
+                this.updateUI();
+                this.draw();
+            }
         });
         
         document.getElementById('resetBtn').addEventListener('click', () => {
-            this.selectedVertex = null;
-            this.selectedAngle = null;
-            this.createInitialShape();
-            this.updateAudio();
-            this.draw();
+            const activeLayer = this.getActiveLayer();
+            if (activeLayer) {
+                this.selectedVertex = null;
+                this.selectedAngle = null;
+                const centerX = this.canvas.width / 2;
+                const centerY = this.canvas.height / 2;
+                const radius = 100;
+                activeLayer.clear();
+                activeLayer.createCircle(centerX, centerY, radius);
+                this.updateAudio();
+                this.updateUI();
+                this.draw();
+            }
         });
         
         document.getElementById('closeShapeBtn').addEventListener('click', () => {
-            this.shape.close();
-            this.draw();
+            const activeLayer = this.getActiveLayer();
+            if (activeLayer) {
+                activeLayer.shape.close();
+                this.updateAudio();
+                this.draw();
+            }
         });
         
         document.getElementById('deleteVertexBtn').addEventListener('click', () => {
-            if (this.selectedVertex) {
-                this.shape.removeVertex(this.selectedVertex);
+            const activeLayer = this.getActiveLayer();
+            if (this.selectedVertex && activeLayer) {
+                activeLayer.shape.removeVertex(this.selectedVertex);
                 this.selectedVertex = null;
                 this.updateAudio();
                 this.updateUI();
                 this.draw();
             }
+        });
+        
+        document.getElementById('addLayerBtn').addEventListener('click', () => {
+            this.addNewLayer();
         });
         
         // Audio controls
@@ -468,20 +608,35 @@ class ShapeEditor {
     
     handleMouseDown(e) {
         const pos = this.getMousePos(e);
-        const vertex = this.shape.getVertexAt(pos.x, pos.y);
+        const activeLayer = this.getActiveLayer();
+        if (!activeLayer) return;
+        
+        const vertex = activeLayer.shape.getVertexAt(pos.x, pos.y);
         
         if (vertex) {
-            this.shape.deselectAll();
+            // Clicking on a vertex - start vertex dragging
+            activeLayer.shape.deselectAll();
             vertex.selected = true;
             vertex.dragging = true;
             this.draggedVertex = vertex;
             this.selectedVertex = vertex;
-        } else {
-            this.shape.deselectAll();
+            this.draggedShape = null; // Not dragging shape
+        } else if (activeLayer.shape.isPointInside(pos.x, pos.y)) {
+            // Clicking inside the shape - start shape dragging
+            activeLayer.shape.deselectAll();
             this.selectedVertex = null;
+            this.draggedVertex = null;
+            this.draggedShape = activeLayer;
+            this.lastMousePos = pos;
+        } else {
+            // Clicking outside - add vertex or deselect
+            activeLayer.shape.deselectAll();
+            this.selectedVertex = null;
+            this.draggedVertex = null;
+            this.draggedShape = null;
             
-            if (!this.shape.closed) {
-                this.shape.addVertex(pos.x, pos.y);
+            if (!activeLayer.shape.closed) {
+                activeLayer.shape.addVertex(pos.x, pos.y);
                 this.updateAudio();
             }
         }
@@ -491,11 +646,37 @@ class ShapeEditor {
     }
     
     handleMouseMove(e) {
+        const pos = this.getMousePos(e);
+        
         if (this.draggedVertex) {
-            const pos = this.getMousePos(e);
+            // Dragging a vertex
+            this.canvas.style.cursor = 'grabbing';
             this.draggedVertex.moveTo(pos.x, pos.y);
             this.updateAudio();
             this.draw();
+        } else if (this.draggedShape && this.lastMousePos) {
+            // Dragging a whole shape
+            this.canvas.style.cursor = 'grabbing';
+            const deltaX = pos.x - this.lastMousePos.x;
+            const deltaY = pos.y - this.lastMousePos.y;
+            
+            this.draggedShape.shape.moveShape(deltaX, deltaY);
+            this.lastMousePos = pos;
+            this.updateAudio();
+            this.draw();
+        } else {
+            // Update cursor based on hover state
+            const activeLayer = this.getActiveLayer();
+            if (activeLayer) {
+                const vertex = activeLayer.shape.getVertexAt(pos.x, pos.y);
+                if (vertex) {
+                    this.canvas.style.cursor = 'grab';
+                } else if (activeLayer.shape.isPointInside(pos.x, pos.y)) {
+                    this.canvas.style.cursor = 'move';
+                } else {
+                    this.canvas.style.cursor = 'crosshair';
+                }
+            }
         }
     }
     
@@ -504,37 +685,160 @@ class ShapeEditor {
             this.draggedVertex.dragging = false;
             this.draggedVertex = null;
         }
+        
+        if (this.draggedShape) {
+            this.draggedShape = null;
+            this.lastMousePos = null;
+        }
+        
+        // Reset cursor
+        this.canvas.style.cursor = 'crosshair';
     }
     
-    handleWaveformClick(e) {
+    handleWaveformMouseDown(e) {
+        this.isDraggingWaveform = true;
+        this.updateWaveformIndicator(e);
+    }
+    
+    handleWaveformMouseMove(e) {
+        if (this.isDraggingWaveform) {
+            this.updateWaveformIndicator(e);
+        }
+    }
+    
+    handleWaveformMouseUp(e) {
+        this.isDraggingWaveform = false;
+    }
+    
+    handleWaveformMouseLeave(e) {
+        this.isDraggingWaveform = false;
+    }
+    
+    updateWaveformIndicator(e) {
         const rect = this.waveformCanvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const width = this.waveformCanvas.width;
         
+        // Clamp x to canvas bounds
+        const clampedX = Math.max(0, Math.min(x, width));
+        
         // Convert X position to angle (0 to 2π)
-        const normalizedX = x / width;
+        const normalizedX = clampedX / width;
         this.selectedAngle = normalizedX * 2 * Math.PI;
         
         this.draw(); // Redraw to show the indicator
     }
     
     updateUI() {
-        document.getElementById('vertexCount').textContent = `Vertices: ${this.shape.vertices.length}`;
+        const activeLayer = this.getActiveLayer();
+        const vertexCount = activeLayer ? activeLayer.shape.vertices.length : 0;
+        document.getElementById('vertexCount').textContent = `Vertices: ${vertexCount}`;
         document.getElementById('deleteVertexBtn').disabled = !this.selectedVertex;
+        
+        // Update layer list if it exists
+        this.updateLayerList();
+    }
+    
+    updateLayerList() {
+        const layerList = document.getElementById('layerList');
+        if (!layerList) return;
+        
+        layerList.innerHTML = '';
+        this.layers.forEach((layer, index) => {
+            const layerDiv = document.createElement('div');
+            layerDiv.className = `layer-item ${layer.isActive ? 'active' : ''}`;
+            layerDiv.innerHTML = `
+                <span>${layer.name} ${layer.isSubtractive ? '(-)' : '(+)'}</span>
+                <button onclick="editor.setActiveLayer(${index})">Select</button>
+                ${this.layers.length > 1 ? `<button onclick="editor.deleteActiveLayer()">Delete</button>` : ''}
+            `;
+            layerList.appendChild(layerDiv);
+        });
     }
     
     draw() {
         this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-        this.shape.draw(this.ctx, this.selectedAngle);
+        
+        // Draw all layers
+        this.layers.forEach(layer => {
+            const isDragging = this.draggedShape === layer;
+            layer.draw(this.ctx, this.selectedAngle, isDragging);
+        });
     }
     
-    createInitialShape() {
+    createInitialLayer() {
+        const layer = new Layer(this.nextLayerId++, "Layer 1");
+        layer.isActive = true;
+        layer.isSubtractive = false; // First layer is additive
+        this.layers.push(layer);
+        
         const centerX = this.canvas.width / 2;
         const centerY = this.canvas.height / 2;
         const radius = 100;
-        this.shape.createCircle(centerX, centerY, radius);
+        layer.createCircle(centerX, centerY, radius);
         this.updateWaveformPreview();
         this.updateUI();
+    }
+    
+    getActiveLayer() {
+        return this.layers[this.activeLayerIndex];
+    }
+    
+    addNewLayer() {
+        // Deactivate current layer
+        if (this.getActiveLayer()) {
+            this.getActiveLayer().isActive = false;
+        }
+        
+        const layer = new Layer(this.nextLayerId++);
+        layer.isActive = true;
+        this.layers.push(layer);
+        this.activeLayerIndex = this.layers.length - 1;
+        
+        // Create a default circle for the new layer (smaller than the original)
+        const centerX = this.canvas.width / 2;
+        const centerY = this.canvas.height / 2;
+        const radius = 60; // Smaller radius to make it visually distinct
+        layer.createCircle(centerX, centerY, radius);
+        
+        this.selectedVertex = null;
+        this.selectedAngle = null;
+        this.updateAudio(); // Update audio since we now have a new shape
+        this.updateUI();
+        this.draw();
+    }
+    
+    setActiveLayer(index) {
+        if (index >= 0 && index < this.layers.length) {
+            // Deactivate all layers
+            this.layers.forEach(layer => layer.isActive = false);
+            
+            // Activate selected layer
+            this.activeLayerIndex = index;
+            this.layers[index].isActive = true;
+            
+            this.selectedVertex = null;
+            this.selectedAngle = null;
+            this.updateUI();
+            this.draw();
+        }
+    }
+    
+    deleteActiveLayer() {
+        if (this.layers.length <= 1) return; // Keep at least one layer
+        
+        this.layers.splice(this.activeLayerIndex, 1);
+        this.activeLayerIndex = Math.min(this.activeLayerIndex, this.layers.length - 1);
+        
+        if (this.layers.length > 0) {
+            this.layers[this.activeLayerIndex].isActive = true;
+        }
+        
+        this.selectedVertex = null;
+        this.selectedAngle = null;
+        this.updateAudio();
+        this.updateUI();
+        this.draw();
     }
     
     async toggleAudio() {
@@ -547,18 +851,74 @@ class ShapeEditor {
     }
     
     async startAudio() {
-        if (this.shape.vertices.length < 3 || !this.shape.centerPoint) return;
+        const combinedCoefficients = this.getCombinedCoefficients();
+        this.currentCoefficients = combinedCoefficients;
         
-        const coefficients = this.synthesizer.computeFourierCoefficients(
-            this.shape.vertices, 
-            this.shape.centerPoint
-        );
-        
-        this.currentCoefficients = coefficients;
-        
-        if (coefficients.length > 0) {
-            await this.synthesizer.startSynthesis(coefficients);
+        if (combinedCoefficients.length > 0) {
+            await this.synthesizer.startSynthesis(combinedCoefficients);
         }
+    }
+    
+    getCombinedCoefficients() {
+        const combinedCoefficients = [];
+        const coefficientMap = new Map();
+        
+        console.log(`Processing ${this.layers.length} layers`); // Debug log
+        
+        this.layers.forEach((layer, index) => {
+            if (!layer.isVisible || layer.shape.vertices.length < 3 || !layer.shape.centerPoint) {
+                console.log(`Skipping layer ${index}: not ready`); // Debug log
+                return;
+            }
+            
+            const layerCoefficients = this.synthesizer.computeFourierCoefficients(
+                layer.shape.vertices,
+                layer.shape.centerPoint
+            );
+            
+            console.log(`Layer ${index} (${layer.isSubtractive ? 'subtractive' : 'additive'}): ${layerCoefficients.length} coefficients`); // Debug log
+            
+            layerCoefficients.forEach(coeff => {
+                const key = coeff.frequency;
+                const magnitude = layer.isSubtractive ? -coeff.magnitude : coeff.magnitude;
+                
+                if (coefficientMap.has(key)) {
+                    const existing = coefficientMap.get(key);
+                    const oldMagnitude = existing.magnitude;
+                    // Combine magnitudes (additive/subtractive)
+                    existing.magnitude += magnitude;
+                    console.log(`Frequency ${key}: ${oldMagnitude} + ${magnitude} = ${existing.magnitude}`); // Debug log
+                    
+                    // For phase, we'll use the stronger signal's phase
+                    if (Math.abs(magnitude) > Math.abs(existing.originalMagnitude)) {
+                        existing.phase = coeff.phase;
+                        existing.originalMagnitude = magnitude;
+                    }
+                } else {
+                    coefficientMap.set(key, {
+                        frequency: coeff.frequency,
+                        magnitude: magnitude,
+                        phase: coeff.phase,
+                        originalMagnitude: magnitude
+                    });
+                    console.log(`New frequency ${key}: magnitude ${magnitude}`); // Debug log
+                }
+            });
+        });
+        
+        // Convert map to array and filter out near-zero coefficients
+        coefficientMap.forEach(coeff => {
+            if (Math.abs(coeff.magnitude) > 0.001) { // Lower threshold to catch more coefficients
+                combinedCoefficients.push({
+                    frequency: coeff.frequency,
+                    magnitude: Math.abs(coeff.magnitude), // Keep positive for synthesis
+                    phase: coeff.phase
+                });
+            }
+        });
+        
+        console.log(`Final combined coefficients: ${combinedCoefficients.length}`); // Debug log
+        return combinedCoefficients;
     }
     
     updateAudio() {
@@ -571,15 +931,7 @@ class ShapeEditor {
     }
     
     updateWaveformPreview() {
-        if (this.shape.vertices.length < 3 || !this.shape.centerPoint) {
-            this.currentCoefficients = [];
-            return;
-        }
-        
-        this.currentCoefficients = this.synthesizer.computeFourierCoefficients(
-            this.shape.vertices, 
-            this.shape.centerPoint
-        );
+        this.currentCoefficients = this.getCombinedCoefficients();
     }
     
     updatePlayButton() {
@@ -709,7 +1061,9 @@ class ShapeEditor {
     
 }
 
+let editor; // Make editor globally accessible
+
 document.addEventListener('DOMContentLoaded', () => {
     const canvas = document.getElementById('canvas');
-    const editor = new ShapeEditor(canvas);
+    editor = new ShapeEditor(canvas);
 });
