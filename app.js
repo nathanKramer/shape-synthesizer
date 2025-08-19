@@ -81,7 +81,7 @@ class Shape {
         return null;
     }
     
-    draw(ctx) {
+    draw(ctx, selectedAngle = null) {
         if (this.vertices.length < 2) {
             if (this.centerPoint) {
                 this.centerPoint.draw(ctx);
@@ -112,6 +112,52 @@ class Shape {
         if (this.centerPoint) {
             this.centerPoint.draw(ctx);
         }
+        
+        // Draw angle indicator if selected
+        if (selectedAngle !== null && this.centerPoint && this.closed) {
+            this.drawAngleIndicator(ctx, selectedAngle);
+        }
+    }
+    
+    drawAngleIndicator(ctx, angle) {
+        if (!this.centerPoint) return;
+        
+        const centerX = this.centerPoint.x;
+        const centerY = this.centerPoint.y;
+        
+        // Calculate the radius to draw the indicator line
+        const maxRadius = Math.max(
+            ...this.vertices.map(v => {
+                const dx = v.x - centerX;
+                const dy = v.y - centerY;
+                return Math.sqrt(dx * dx + dy * dy);
+            })
+        );
+        
+        // Extend line beyond the shape
+        const indicatorRadius = maxRadius + 30;
+        
+        // Calculate end point of the indicator line
+        const endX = centerX + Math.cos(angle) * indicatorRadius;
+        const endY = centerY + Math.sin(angle) * indicatorRadius;
+        
+        // Draw the indicator line
+        ctx.save();
+        ctx.strokeStyle = '#ff6b6b';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(centerX, centerY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+        
+        // Draw a small circle at the end
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#ff6b6b';
+        ctx.beginPath();
+        ctx.arc(endX, endY, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
     }
     
     close() {
@@ -291,6 +337,37 @@ class AudioSynthesizer {
         this.analyser.getByteFrequencyData(dataArray);
         return dataArray;
     }
+    
+    generateWaveform(coefficients, sampleCount = 512) {
+        const waveform = new Float32Array(sampleCount);
+        
+        if (!coefficients || coefficients.length === 0) {
+            return waveform; // Return silence if no coefficients
+        }
+        
+        // Generate one cycle of the waveform by summing all harmonics
+        for (let i = 0; i < sampleCount; i++) {
+            const t = (i / sampleCount) * 2 * Math.PI; // One full cycle
+            let sample = 0;
+            
+            for (const coeff of coefficients) {
+                // Add each harmonic: amplitude * sin(frequency * t + phase)
+                sample += coeff.magnitude * Math.sin(coeff.frequency * t + coeff.phase);
+            }
+            
+            waveform[i] = sample;
+        }
+        
+        // Normalize the waveform to prevent clipping
+        const maxAmplitude = Math.max(...waveform.map(Math.abs));
+        if (maxAmplitude > 0) {
+            for (let i = 0; i < sampleCount; i++) {
+                waveform[i] /= maxAmplitude;
+            }
+        }
+        
+        return waveform;
+    }
 }
 
 class ShapeEditor {
@@ -303,7 +380,11 @@ class ShapeEditor {
         this.synthesizer = new AudioSynthesizer();
         this.spectrumCanvas = document.getElementById('spectrumCanvas');
         this.spectrumCtx = this.spectrumCanvas.getContext('2d');
+        this.waveformCanvas = document.getElementById('waveformCanvas');
+        this.waveformCtx = this.waveformCanvas.getContext('2d');
         this.animationId = null;
+        this.currentCoefficients = [];
+        this.selectedAngle = null; // Angle selected from waveform click
         
         this.setupEventListeners();
         this.setupUI();
@@ -317,12 +398,15 @@ class ShapeEditor {
         this.canvas.addEventListener('mousemove', (e) => this.handleMouseMove(e));
         this.canvas.addEventListener('mouseup', (e) => this.handleMouseUp(e));
         this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+        
+        this.waveformCanvas.addEventListener('click', (e) => this.handleWaveformClick(e));
     }
     
     setupUI() {
         document.getElementById('clearBtn').addEventListener('click', () => {
             this.shape.clear();
             this.selectedVertex = null;
+            this.selectedAngle = null;
             this.synthesizer.stopSynthesis();
             this.updatePlayButton();
             this.updateUI();
@@ -331,6 +415,7 @@ class ShapeEditor {
         
         document.getElementById('resetBtn').addEventListener('click', () => {
             this.selectedVertex = null;
+            this.selectedAngle = null;
             this.createInitialShape();
             this.updateAudio();
             this.draw();
@@ -397,6 +482,7 @@ class ShapeEditor {
             
             if (!this.shape.closed) {
                 this.shape.addVertex(pos.x, pos.y);
+                this.updateAudio();
             }
         }
         
@@ -420,6 +506,18 @@ class ShapeEditor {
         }
     }
     
+    handleWaveformClick(e) {
+        const rect = this.waveformCanvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const width = this.waveformCanvas.width;
+        
+        // Convert X position to angle (0 to 2π)
+        const normalizedX = x / width;
+        this.selectedAngle = normalizedX * 2 * Math.PI;
+        
+        this.draw(); // Redraw to show the indicator
+    }
+    
     updateUI() {
         document.getElementById('vertexCount').textContent = `Vertices: ${this.shape.vertices.length}`;
         document.getElementById('deleteVertexBtn').disabled = !this.selectedVertex;
@@ -427,7 +525,7 @@ class ShapeEditor {
     
     draw() {
         this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-        this.shape.draw(this.ctx);
+        this.shape.draw(this.ctx, this.selectedAngle);
     }
     
     createInitialShape() {
@@ -435,6 +533,7 @@ class ShapeEditor {
         const centerY = this.canvas.height / 2;
         const radius = 100;
         this.shape.createCircle(centerX, centerY, radius);
+        this.updateWaveformPreview();
         this.updateUI();
     }
     
@@ -455,6 +554,8 @@ class ShapeEditor {
             this.shape.centerPoint
         );
         
+        this.currentCoefficients = coefficients;
+        
         if (coefficients.length > 0) {
             await this.synthesizer.startSynthesis(coefficients);
         }
@@ -463,7 +564,22 @@ class ShapeEditor {
     updateAudio() {
         if (this.synthesizer.isPlaying) {
             this.startAudio();
+        } else {
+            // Update waveform preview even when not playing
+            this.updateWaveformPreview();
         }
+    }
+    
+    updateWaveformPreview() {
+        if (this.shape.vertices.length < 3 || !this.shape.centerPoint) {
+            this.currentCoefficients = [];
+            return;
+        }
+        
+        this.currentCoefficients = this.synthesizer.computeFourierCoefficients(
+            this.shape.vertices, 
+            this.shape.centerPoint
+        );
     }
     
     updatePlayButton() {
@@ -480,6 +596,7 @@ class ShapeEditor {
     startSpectrumAnimation() {
         const animate = () => {
             this.drawSpectrum();
+            this.drawWaveform();
             this.animationId = requestAnimationFrame(animate);
         };
         animate();
@@ -516,6 +633,77 @@ class ShapeEditor {
                 barWidth - 1,
                 barHeight
             );
+        }
+    }
+    
+    drawWaveform() {
+        const width = this.waveformCanvas.width;
+        const height = this.waveformCanvas.height;
+        
+        this.waveformCtx.clearRect(0, 0, width, height);
+        
+        // Background
+        this.waveformCtx.fillStyle = '#f8f9fa';
+        this.waveformCtx.fillRect(0, 0, width, height);
+        
+        // Grid lines
+        this.waveformCtx.strokeStyle = '#ddd';
+        this.waveformCtx.lineWidth = 1;
+        
+        // Center line
+        this.waveformCtx.beginPath();
+        this.waveformCtx.moveTo(0, height / 2);
+        this.waveformCtx.lineTo(width, height / 2);
+        this.waveformCtx.stroke();
+        
+        // Quarter lines
+        this.waveformCtx.beginPath();
+        this.waveformCtx.moveTo(0, height / 4);
+        this.waveformCtx.lineTo(width, height / 4);
+        this.waveformCtx.moveTo(0, (3 * height) / 4);
+        this.waveformCtx.lineTo(width, (3 * height) / 4);
+        this.waveformCtx.stroke();
+        
+        if (!this.currentCoefficients || this.currentCoefficients.length === 0) {
+            this.waveformCtx.fillStyle = '#666';
+            this.waveformCtx.font = '12px Arial';
+            this.waveformCtx.textAlign = 'center';
+            this.waveformCtx.fillText('Waveform', width / 2, height / 2 - 10);
+            return;
+        }
+        
+        // Generate and draw waveform
+        const waveform = this.synthesizer.generateWaveform(this.currentCoefficients, width);
+        
+        this.waveformCtx.strokeStyle = '#007bff';
+        this.waveformCtx.lineWidth = 2;
+        this.waveformCtx.beginPath();
+        
+        for (let i = 0; i < waveform.length; i++) {
+            const x = i;
+            const y = height / 2 + (waveform[i] * height / 2 * 0.8); // Scale to 80% of canvas height
+            
+            if (i === 0) {
+                this.waveformCtx.moveTo(x, y);
+            } else {
+                this.waveformCtx.lineTo(x, y);
+            }
+        }
+        
+        this.waveformCtx.stroke();
+        
+        // Draw click indicator on waveform
+        if (this.selectedAngle !== null) {
+            const clickX = (this.selectedAngle / (2 * Math.PI)) * width;
+            
+            this.waveformCtx.strokeStyle = '#ff6b6b';
+            this.waveformCtx.lineWidth = 2;
+            this.waveformCtx.setLineDash([3, 3]);
+            this.waveformCtx.beginPath();
+            this.waveformCtx.moveTo(clickX, 0);
+            this.waveformCtx.lineTo(clickX, height);
+            this.waveformCtx.stroke();
+            this.waveformCtx.setLineDash([]);
         }
     }
     
