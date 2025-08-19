@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shape Synthesizer</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background-color: #f0f0f0;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        button {
+            margin-right: 10px;
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            background: #007bff;
+            color: white;
+            cursor: pointer;
+        }
+        
+        button:hover {
+            background: #0056b3;
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        
+        #canvas {
+            border: 2px solid #333;
+            background: white;
+            border-radius: 8px;
+            cursor: crosshair;
+            display: block;
+        }
+        
+        .instructions {
+            margin-top: 20px;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .vertex {
+            fill: #ff6b6b;
+            stroke: #333;
+            stroke-width: 2;
+        }
+        
+        .vertex:hover {
+            fill: #ff5252;
+        }
+        
+        .vertex.selected {
+            fill: #4caf50;
+        }
+        
+        .audio-controls {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-top: 10px;
+            padding-top: 15px;
+            border-top: 1px solid #eee;
+        }
+        
+        .slider-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .slider-group label {
+            font-size: 14px;
+            font-weight: bold;
+            min-width: 80px;
+        }
+        
+        input[type="range"] {
+            width: 120px;
+        }
+        
+        .play-button {
+            background: #28a745;
+            font-size: 16px;
+            padding: 10px 20px;
+        }
+        
+        .play-button:hover {
+            background: #218838;
+        }
+        
+        .play-button.playing {
+            background: #dc3545;
+        }
+        
+        .play-button.playing:hover {
+            background: #c82333;
+        }
+        
+        #spectrumCanvas {
+            border: 1px solid #ccc;
+            background: #f8f9fa;
+            border-radius: 4px;
+            margin-left: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Shape Synthesizer</h1>
+        
+        <div class="controls">
+            <button id="clearBtn">Clear All</button>
+            <button id="resetBtn">Reset to Circle</button>
+            <button id="closeShapeBtn">Close Shape</button>
+            <button id="deleteVertexBtn" disabled>Delete Selected Vertex</button>
+            <span id="vertexCount">Vertices: 0</span>
+            
+            <div class="audio-controls">
+                <button id="playBtn" class="play-button">▶ Play</button>
+                
+                <div class="slider-group">
+                    <label for="volumeSlider">Volume:</label>
+                    <input type="range" id="volumeSlider" min="0" max="100" value="50">
+                    <span id="volumeValue">50%</span>
+                </div>
+                
+                <div class="slider-group">
+                    <label for="frequencySlider">Base Freq:</label>
+                    <input type="range" id="frequencySlider" min="100" max="800" value="220">
+                    <span id="frequencyValue">220 Hz</span>
+                </div>
+                
+                <canvas id="spectrumCanvas" width="200" height="100"></canvas>
+            </div>
+        </div>
+        
+        <canvas id="canvas" width="800" height="600"></canvas>
+        
+        <div class="instructions">
+            <h3>Instructions:</h3>
+            <ul>
+                <li>Click on the canvas to add vertices</li>
+                <li>Drag vertices to move them to change the waveform</li>
+                <li>Click on a vertex to select it (turns green)</li>
+                <li>Click "Close Shape" to connect the last vertex to the first</li>
+                <li>Use "Delete Selected Vertex" to remove the selected vertex</li>
+                <li>Click "Play" to hear the synthesized audio from the shape</li>
+                <li>Adjust volume and base frequency with the sliders</li>
+                <li>The spectrum analyzer shows the frequency content</li>
+            </ul>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
