@@ -1018,8 +1018,8 @@ class ShapeEditor {
             
             // Make the entire layer clickable to select it
             layerDiv.addEventListener('click', (e) => {
-                // Don't trigger layer selection if clicking on controls
-                if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') {
+                // Don't trigger layer selection if clicking on controls or mode badge
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON' || e.target.classList.contains('layer-mode-badge')) {
                     return;
                 }
                 this.setActiveLayer(index);
@@ -1028,7 +1028,7 @@ class ShapeEditor {
             layerDiv.innerHTML = `
                 <div class="layer-header">
                     <div class="layer-info">
-                        <div class="layer-mode-badge ${modeClass}">${modeSymbol}</div>
+                        <div class="layer-mode-badge ${modeClass}" onclick="editor.toggleLayerMode(${index})" title="Click to toggle additive/subtractive mode" style="cursor: pointer;">${modeSymbol}</div>
                         <span>${layer.name}${layer.isActive ? ' ✓' : ''}</span>
                     </div>
                     <div class="layer-controls-group">
@@ -1061,9 +1061,6 @@ class ShapeEditor {
                         </div>
                     </div>
                     <div class="layer-actions">
-                        <button class="${toggleClass}" onclick="editor.toggleLayerMode(${index})" title="Toggle additive/subtractive mode">
-                            ${toggleText}
-                        </button>
                         ${this.layers.length > 1 ? `<button class="danger" onclick="editor.deleteLayer(${index})" title="Delete layer">🗑️</button>` : ''}
                     </div>
                 </div>
@@ -1548,8 +1545,8 @@ class ShapeEditor {
             layerCoefficients.forEach(coeff => {
                 // Use layer frequency as base and multiply by harmonic number
                 const actualFrequency = layer.frequency * coeff.frequency;
-                // Include layer index and pan in the key to ensure each layer's coefficients remain separate
-                const key = `${actualFrequency.toFixed(3)}_L${index}_P${layer.pan.toFixed(1)}`; // Frequency + layer index + pan as unique key
+                // Use only frequency as key for proper additive/subtractive combining
+                const key = `${actualFrequency.toFixed(3)}`; // Only frequency as key for proper layer combination
                 const magnitude = layer.isSubtractive ? -coeff.magnitude : coeff.magnitude;
                 
                 console.log(`Layer ${index}: Freq ${actualFrequency}Hz, Pan ${layer.pan}, Key: ${key}, Magnitude: ${magnitude}`);
@@ -1561,13 +1558,20 @@ class ShapeEditor {
                     existing.magnitude += magnitude;
                     console.log(`Frequency ${actualFrequency}Hz: ${oldMagnitude} + ${magnitude} = ${existing.magnitude}`); // Debug log
                     
-                    // For phase, envelope, and pan, we'll use the stronger signal's parameters
+                    // For phase and envelope, use the stronger signal's parameters
                     if (Math.abs(magnitude) > Math.abs(existing.originalMagnitude)) {
                         existing.phase = coeff.phase;
                         existing.envelope = layer.envelope; // Use this layer's envelope
-                        existing.pan = layer.pan; // Use this layer's pan
                         existing.originalMagnitude = magnitude;
                         existing.harmonicNumber = coeff.frequency; // Update harmonic number too
+                    }
+                    
+                    // For pan, calculate weighted average based on magnitude
+                    const totalMagnitude = Math.abs(existing.magnitude);
+                    if (totalMagnitude > 0) {
+                        const existingWeight = Math.abs(oldMagnitude) / totalMagnitude;
+                        const newWeight = Math.abs(magnitude) / totalMagnitude;
+                        existing.pan = (existing.pan * existingWeight) + (layer.pan * newWeight);
                     }
                 } else {
                     coefficientMap.set(key, {
