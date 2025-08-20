@@ -66,6 +66,70 @@ class Shape {
         return vertex;
     }
     
+    insertVertexOnEdge(x, y) {
+        if (this.vertices.length < 2) {
+            return this.addVertex(x, y);
+        }
+        
+        let closestEdge = null;
+        let closestDistance = Infinity;
+        let closestPoint = null;
+        
+        // Find the closest edge to the click point
+        for (let i = 0; i < this.vertices.length; i++) {
+            const vertex1 = this.vertices[i];
+            const vertex2 = this.vertices[(i + 1) % this.vertices.length];
+            
+            const edgeInfo = this.getClosestPointOnEdge(x, y, vertex1, vertex2);
+            if (edgeInfo.distance < closestDistance) {
+                closestDistance = edgeInfo.distance;
+                closestEdge = i;
+                closestPoint = edgeInfo.point;
+            }
+        }
+        
+        // Only insert if the click is reasonably close to an edge (within 20 pixels)
+        if (closestDistance < 20 && closestEdge !== null) {
+            const newVertex = new Vertex(closestPoint.x, closestPoint.y);
+            // Insert the new vertex after the first vertex of the closest edge
+            this.vertices.splice(closestEdge + 1, 0, newVertex);
+            return newVertex;
+        }
+        
+        return null;
+    }
+    
+    getClosestPointOnEdge(px, py, vertex1, vertex2) {
+        const x1 = vertex1.x, y1 = vertex1.y;
+        const x2 = vertex2.x, y2 = vertex2.y;
+        
+        // Vector from vertex1 to vertex2
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        
+        // Vector from vertex1 to click point
+        const dpx = px - x1;
+        const dpy = py - y1;
+        
+        // Project click point onto the edge line
+        const edgeLength = dx * dx + dy * dy;
+        if (edgeLength === 0) {
+            // Degenerate edge (two vertices at same position)
+            return { point: { x: x1, y: y1 }, distance: Math.sqrt(dpx * dpx + dpy * dpy) };
+        }
+        
+        const t = Math.max(0, Math.min(1, (dpx * dx + dpy * dy) / edgeLength));
+        
+        // Closest point on the edge
+        const closestX = x1 + t * dx;
+        const closestY = y1 + t * dy;
+        
+        // Distance from click point to closest point on edge
+        const distance = Math.sqrt((px - closestX) * (px - closestX) + (py - closestY) * (py - closestY));
+        
+        return { point: { x: closestX, y: closestY }, distance };
+    }
+    
     removeVertex(vertex) {
         const index = this.vertices.indexOf(vertex);
         if (index !== -1) {
@@ -864,6 +928,7 @@ class ShapeEditor {
         const vertex = activeLayer.shape.getVertexAt(pos.x, pos.y);
         const isCtrlPressed = e.ctrlKey || e.metaKey; // Support both Ctrl and Cmd
         const isShiftPressed = e.shiftKey;
+        const isAltPressed = e.altKey;
         
         if (vertex) {
             // Clicking on a vertex - start vertex dragging
@@ -905,16 +970,27 @@ class ShapeEditor {
                 this.isResizing = false;
             }
         } else {
-            // Clicking outside - add vertex or deselect
+            // Clicking outside - add vertex, insert vertex, or deselect
             activeLayer.shape.deselectAll();
             this.selectedVertex = null;
             this.draggedVertex = null;
             this.draggedShape = null;
             this.isRotating = false;
             
-            if (!activeLayer.shape.closed) {
-                activeLayer.shape.addVertex(pos.x, pos.y);
+            if (isAltPressed && activeLayer.shape.closed) {
+                // Alt + click on a closed shape - insert vertex on nearest edge
+                const newVertex = activeLayer.shape.insertVertexOnEdge(pos.x, pos.y);
+                if (newVertex) {
+                    newVertex.selected = true;
+                    this.selectedVertex = newVertex;
+                    this.updateAudio();
+                    console.log('Inserted new vertex on edge');
+                }
+            } else if (!activeLayer.shape.closed) {
+                // Normal click on open shape - add vertex to end
+                const newVertex = activeLayer.shape.addVertex(pos.x, pos.y);
                 this.updateAudio();
+                console.log('Added vertex to open shape');
             }
         }
         
@@ -998,8 +1074,15 @@ class ShapeEditor {
             const activeLayer = this.getActiveLayer();
             if (activeLayer) {
                 const vertex = activeLayer.shape.getVertexAt(pos.x, pos.y);
+                const isCtrlPressed = e.ctrlKey || e.metaKey;
+                const isShiftPressed = e.shiftKey;
+                const isAltPressed = e.altKey;
+                
                 if (vertex) {
                     this.canvas.style.cursor = 'grab';
+                } else if (isAltPressed && activeLayer.shape.closed) {
+                    // Alt key pressed - show vertex insertion cursor
+                    this.canvas.style.cursor = 'copy';
                 } else if (activeLayer.shape.isPointInside(pos.x, pos.y)) {
                     // Show different cursor for different interaction modes
                     if (isCtrlPressed) {
@@ -1243,6 +1326,22 @@ class ShapeEditor {
             this.updateUI();
             this.draw();
         }
+    }
+    
+    cycleToNextLayer() {
+        if (this.layers.length <= 1) return; // No cycling needed with 0 or 1 layer
+        
+        const nextIndex = (this.activeLayerIndex + 1) % this.layers.length;
+        this.setActiveLayer(nextIndex);
+        console.log(`Cycled to next layer: ${nextIndex + 1}/${this.layers.length}`);
+    }
+    
+    cycleToPreviousLayer() {
+        if (this.layers.length <= 1) return; // No cycling needed with 0 or 1 layer
+        
+        const prevIndex = (this.activeLayerIndex - 1 + this.layers.length) % this.layers.length;
+        this.setActiveLayer(prevIndex);
+        console.log(`Cycled to previous layer: ${prevIndex + 1}/${this.layers.length}`);
     }
     
     toggleLayerMode(index) {
@@ -2038,7 +2137,18 @@ class ShapeEditor {
     handleKeyDown(e) {
         console.log('Key down event:', e.key, 'Target:', e.target.tagName);
         
-        // Prevent triggering on input fields
+        // Handle Tab key for layer cycling (allow on any element)
+        if (e.key === 'Tab') {
+            e.preventDefault();
+            if (e.shiftKey) {
+                this.cycleToPreviousLayer();
+            } else {
+                this.cycleToNextLayer();
+            }
+            return;
+        }
+        
+        // Prevent triggering on input fields for other keys
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
             console.log('Ignoring key press on input field');
             return;
