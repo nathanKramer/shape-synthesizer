@@ -1280,9 +1280,10 @@ class ShapeEditor {
                             </span>
                         </div>
                     </div>
-                    <div class="layer-actions">
-                        ${this.layers.length > 1 ? `<button class="danger" onclick="editor.deleteLayer(${index})" title="Delete layer">🗑️</button>` : ''}
-                    </div>
+                </div>
+                <div class="layer-actions" style="display: flex; justify-content: center; gap: 8px; padding-top: 8px; border-top: 1px solid #dee2e6; margin-top: 8px;">
+                    <button class="secondary" onclick="editor.duplicateLayer(${index})" title="Duplicate layer">📋</button>
+                    ${this.layers.length > 1 ? `<button class="danger" onclick="editor.deleteLayer(${index})" title="Delete layer">🗑️</button>` : ''}
                 </div>
                 <div class="layer-envelope">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
@@ -1427,6 +1428,56 @@ class ShapeEditor {
             this.layers.forEach(layer => layer.isActive = false);
             this.layers[this.activeLayerIndex].isActive = true;
         }
+        
+        this.selectedVertex = null;
+        this.selectedAngle = null;
+        this.updateAudio();
+        this.updateUI();
+        this.draw();
+    }
+    
+    duplicateLayer(index) {
+        if (index < 0 || index >= this.layers.length) return;
+        
+        const originalLayer = this.layers[index];
+        
+        // Create a new layer with a unique ID
+        const duplicatedLayer = new Layer(this.nextLayerId++, `${originalLayer.name} Copy`);
+        
+        // Copy all properties from the original layer
+        duplicatedLayer.isSubtractive = originalLayer.isSubtractive;
+        duplicatedLayer.isVisible = originalLayer.isVisible;
+        duplicatedLayer.opacity = originalLayer.opacity;
+        duplicatedLayer.frequency = originalLayer.frequency;
+        duplicatedLayer.pan = originalLayer.pan;
+        
+        // Deep copy the envelope
+        duplicatedLayer.envelope = {
+            attack: originalLayer.envelope.attack,
+            decay: originalLayer.envelope.decay,
+            sustain: originalLayer.envelope.sustain,
+            release: originalLayer.envelope.release
+        };
+        
+        // Deep copy the shape vertices
+        duplicatedLayer.shape.vertices = originalLayer.shape.vertices.map(vertex => ({
+            x: vertex.x + 20, // Offset slightly so it's visible
+            y: vertex.y + 20,
+            dragging: false
+        }));
+        duplicatedLayer.shape.closed = originalLayer.shape.closed;
+        duplicatedLayer.shape.centerPoint = {
+            x: originalLayer.shape.centerPoint.x + 20,
+            y: originalLayer.shape.centerPoint.y + 20
+        };
+        
+        // Deactivate all layers and activate the new one
+        this.layers.forEach(layer => layer.isActive = false);
+        duplicatedLayer.isActive = true;
+        
+        // Insert the duplicated layer right after the original
+        this.layers.splice(index + 1, 0, duplicatedLayer);
+        this.activeLayerIndex = index + 1;
         
         this.selectedVertex = null;
         this.selectedAngle = null;
