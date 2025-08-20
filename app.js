@@ -146,6 +146,27 @@ class Shape {
         return null;
     }
     
+    getEdgeAt(x, y, tolerance = 8) {
+        if (this.vertices.length < 2) return null;
+        
+        for (let i = 0; i < this.vertices.length; i++) {
+            const vertex1 = this.vertices[i];
+            const vertex2 = this.vertices[(i + 1) % this.vertices.length];
+            
+            const edgeInfo = this.getClosestPointOnEdge(x, y, vertex1, vertex2);
+            if (edgeInfo.distance <= tolerance) {
+                return {
+                    index: i,
+                    vertex1: vertex1,
+                    vertex2: vertex2,
+                    closestPoint: edgeInfo.point,
+                    distance: edgeInfo.distance
+                };
+            }
+        }
+        return null;
+    }
+    
     draw(ctx, selectedAngle = null) {
         if (this.vertices.length < 2) {
             if (this.centerPoint) {
@@ -795,6 +816,7 @@ class ShapeEditor {
         this.draggedVertex = null;
         this.selectedVertex = null;
         this.draggedShape = null; // Track if we're dragging a whole shape
+        this.draggedEdge = null; // Track if we're dragging an edge
         this.lastMousePos = null; // Track mouse position for shape dragging
         this.isRotating = false; // Track if we're in rotation mode
         this.rotationCenter = null; // Center point for rotation
@@ -926,6 +948,7 @@ class ShapeEditor {
         if (!activeLayer) return;
         
         const vertex = activeLayer.shape.getVertexAt(pos.x, pos.y);
+        const edge = !vertex ? activeLayer.shape.getEdgeAt(pos.x, pos.y) : null; // Only check edge if not on vertex
         const isCtrlPressed = e.ctrlKey || e.metaKey; // Support both Ctrl and Cmd
         const isShiftPressed = e.shiftKey;
         const isAltPressed = e.altKey;
@@ -938,8 +961,20 @@ class ShapeEditor {
             this.draggedVertex = vertex;
             this.selectedVertex = vertex;
             this.draggedShape = null;
+            this.draggedEdge = null;
             this.isRotating = false;
             this.isResizing = false;
+        } else if (edge && !isAltPressed) {
+            // Clicking on an edge - start edge dragging
+            activeLayer.shape.deselectAll();
+            this.selectedVertex = null;
+            this.draggedVertex = null;
+            this.draggedShape = null;
+            this.draggedEdge = edge;
+            this.lastMousePos = pos;
+            this.isRotating = false;
+            this.isResizing = false;
+            console.log(`Started dragging edge ${edge.index}`);
         } else if (activeLayer.shape.isPointInside(pos.x, pos.y)) {
             // Clicking inside the shape
             activeLayer.shape.deselectAll();
@@ -1009,6 +1044,21 @@ class ShapeEditor {
             this.draggedVertex.moveTo(pos.x, pos.y);
             this.updateAudio();
             this.draw();
+        } else if (this.draggedEdge && this.lastMousePos) {
+            // Dragging an edge - move both vertices that define the edge
+            this.canvas.style.cursor = 'grabbing';
+            const deltaX = pos.x - this.lastMousePos.x;
+            const deltaY = pos.y - this.lastMousePos.y;
+            
+            // Move both vertices of the edge
+            this.draggedEdge.vertex1.x += deltaX;
+            this.draggedEdge.vertex1.y += deltaY;
+            this.draggedEdge.vertex2.x += deltaX;
+            this.draggedEdge.vertex2.y += deltaY;
+            
+            this.lastMousePos = pos;
+            this.updateAudio();
+            this.draw();
         } else if (this.draggedShape && this.lastMousePos) {
             if (this.isRotating && this.rotationCenter) {
                 // Rotating the shape
@@ -1074,12 +1124,16 @@ class ShapeEditor {
             const activeLayer = this.getActiveLayer();
             if (activeLayer) {
                 const vertex = activeLayer.shape.getVertexAt(pos.x, pos.y);
+                const edge = !vertex ? activeLayer.shape.getEdgeAt(pos.x, pos.y) : null;
                 const isCtrlPressed = e.ctrlKey || e.metaKey;
                 const isShiftPressed = e.shiftKey;
                 const isAltPressed = e.altKey;
                 
                 if (vertex) {
                     this.canvas.style.cursor = 'grab';
+                } else if (edge && !isAltPressed) {
+                    // Hovering over an edge - show edge drag cursor
+                    this.canvas.style.cursor = 'move';
                 } else if (isAltPressed && activeLayer.shape.closed) {
                     // Alt key pressed - show vertex insertion cursor
                     this.canvas.style.cursor = 'copy';
@@ -1112,6 +1166,11 @@ class ShapeEditor {
             this.isResizing = false;
             this.rotationCenter = null;
             this.initialDistance = null;
+        }
+        
+        if (this.draggedEdge) {
+            this.draggedEdge = null;
+            this.lastMousePos = null;
         }
         
         // Reset cursor
@@ -2090,47 +2149,59 @@ class ShapeEditor {
     }
     
     createKeyToNoteMapping() {
-        // Extended piano key mapping using most alphabet keys
-        // Covers 3 octaves from C3 to B5
+        // Piano key mapping organized by keyboard rows
+        // Bottom row (zxcvbnm) = Octave 3 (lowest)
+        // Middle row (asdfghjkl) = Octave 4 (middle) 
+        // Top row (qwertyuiop) = Octave 5 (highest)
         return {
-            // Octave 3 (lower)
+            // Bottom row - Octave 3 (C3 to B3)
             'z': { note: 'C', frequency: 130.81, octave: 3 },
-            's': { note: 'C#', frequency: 138.59, octave: 3 },
             'x': { note: 'D', frequency: 146.83, octave: 3 },
-            'd': { note: 'D#', frequency: 155.56, octave: 3 },
             'c': { note: 'E', frequency: 164.81, octave: 3 },
             'v': { note: 'F', frequency: 174.61, octave: 3 },
-            'g': { note: 'F#', frequency: 185.00, octave: 3 },
             'b': { note: 'G', frequency: 196.00, octave: 3 },
-            'h': { note: 'G#', frequency: 207.65, octave: 3 },
             'n': { note: 'A', frequency: 220.00, octave: 3 },
-            'j': { note: 'A#', frequency: 233.08, octave: 3 },
             'm': { note: 'B', frequency: 246.94, octave: 3 },
             
-            // Octave 4 (middle)
-            'q': { note: 'C', frequency: 261.63, octave: 4 },
-            '2': { note: 'C#', frequency: 277.18, octave: 4 },
-            'w': { note: 'D', frequency: 293.66, octave: 4 },
-            '3': { note: 'D#', frequency: 311.13, octave: 4 },
-            'e': { note: 'E', frequency: 329.63, octave: 4 },
-            'r': { note: 'F', frequency: 349.23, octave: 4 },
-            '5': { note: 'F#', frequency: 369.99, octave: 4 },
-            't': { note: 'G', frequency: 392.00, octave: 4 },
-            '6': { note: 'G#', frequency: 415.30, octave: 4 },
-            'y': { note: 'A', frequency: 440.00, octave: 4 },
-            '7': { note: 'A#', frequency: 466.16, octave: 4 },
-            'u': { note: 'B', frequency: 493.88, octave: 4 },
+            // Middle row - Octave 4 (C4 to B4)  
+            'a': { note: 'C', frequency: 261.63, octave: 4 },
+            's': { note: 'D', frequency: 293.66, octave: 4 },
+            'd': { note: 'E', frequency: 329.63, octave: 4 },
+            'f': { note: 'F', frequency: 349.23, octave: 4 },
+            'g': { note: 'G', frequency: 392.00, octave: 4 },
+            'h': { note: 'A', frequency: 440.00, octave: 4 },
+            'j': { note: 'B', frequency: 493.88, octave: 4 },
             
-            // Octave 5 (higher)
-            'i': { note: 'C', frequency: 523.25, octave: 5 },
-            '9': { note: 'C#', frequency: 554.37, octave: 5 },
-            'o': { note: 'D', frequency: 587.33, octave: 5 },
-            '0': { note: 'D#', frequency: 622.25, octave: 5 },
-            'p': { note: 'E', frequency: 659.25, octave: 5 },
-            'a': { note: 'F', frequency: 698.46, octave: 5 },
-            'f': { note: 'F#', frequency: 739.99, octave: 5 },
-            'k': { note: 'G', frequency: 783.99, octave: 5 },
-            'l': { note: 'G#', frequency: 830.61, octave: 5 }
+            // Top row - Octave 5 (C5 to B5)
+            'q': { note: 'C', frequency: 523.25, octave: 5 },
+            'w': { note: 'D', frequency: 587.33, octave: 5 },
+            'e': { note: 'E', frequency: 659.25, octave: 5 },
+            'r': { note: 'F', frequency: 698.46, octave: 5 },
+            't': { note: 'G', frequency: 783.99, octave: 5 },
+            'y': { note: 'A', frequency: 880.00, octave: 5 },
+            'u': { note: 'B', frequency: 987.77, octave: 5 },
+            
+            // Black keys (sharps/flats) using nearby keys
+            // Bottom row black keys (Octave 3)
+            'k': { note: 'C#', frequency: 138.59, octave: 3 }, // Between Z(C3) and X(D3)
+            'l': { note: 'D#', frequency: 155.56, octave: 3 }, // Between X(D3) and C(E3)
+            ',': { note: 'F#', frequency: 185.00, octave: 3 }, // Between V(F3) and B(G3)
+            '.': { note: 'G#', frequency: 207.65, octave: 3 }, // Between B(G3) and N(A3)
+            '/': { note: 'A#', frequency: 233.08, octave: 3 }, // Between N(A3) and M(B3)
+            
+            // Middle row black keys (Octave 4) - using number row
+            '1': { note: 'C#', frequency: 277.18, octave: 4 }, // Between A(C4) and S(D4)
+            '2': { note: 'D#', frequency: 311.13, octave: 4 }, // Between S(D4) and D(E4)
+            '4': { note: 'F#', frequency: 369.99, octave: 4 }, // Between F(F4) and G(G4)
+            '5': { note: 'G#', frequency: 415.30, octave: 4 }, // Between G(G4) and H(A4)
+            '6': { note: 'A#', frequency: 466.16, octave: 4 }, // Between H(A4) and J(B4)
+            
+            // Top row black keys (Octave 5) - continuing number row
+            '7': { note: 'C#', frequency: 554.37, octave: 5 }, // Between Q(C5) and W(D5)
+            '8': { note: 'D#', frequency: 622.25, octave: 5 }, // Between W(D5) and E(E5)
+            '0': { note: 'F#', frequency: 739.99, octave: 5 }, // Between R(F5) and T(G5)
+            '-': { note: 'G#', frequency: 830.61, octave: 5 }, // Between T(G5) and Y(A5)
+            '=': { note: 'A#', frequency: 932.33, octave: 5 }  // Between Y(A5) and U(B5)
         };
     }
     
