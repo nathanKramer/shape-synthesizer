@@ -279,6 +279,7 @@ class Layer {
         this.isActive = false;
         this.opacity = 1.0;
         this.frequency = 220; // Base frequency in Hz (A3 note)
+        this.pan = 0; // Pan position (-1 = left, 0 = center, 1 = right)
         
         // ADSR Envelope parameters (in seconds)
         this.envelope = {
@@ -502,6 +503,12 @@ class AudioSynthesizer {
                 const oscillator = this.audioContext.createOscillator();
                 const gainNode = this.audioContext.createGain();
                 
+                // Create stereo panning
+                const channelSplitter = this.audioContext.createChannelSplitter(2);
+                const channelMerger = this.audioContext.createChannelMerger(2);
+                const leftGain = this.audioContext.createGain();
+                const rightGain = this.audioContext.createGain();
+                
                 oscillator.frequency.value = coeff.frequency; // Use frequency directly in Hz
                 oscillator.type = 'sine';
                 
@@ -515,8 +522,30 @@ class AudioSynthesizer {
                     gainNode.gain.value = baseGain;
                 }
                 
+                // Calculate left/right gain based on pan (-1 = left, 0 = center, 1 = right)
+                const panValue = coeff.pan || 0;
+                const leftAmount = (1 - panValue) * 0.5;
+                const rightAmount = (1 + panValue) * 0.5;
+                
+                leftGain.gain.value = leftAmount;
+                rightGain.gain.value = rightAmount;
+                
+                console.log(`Synthesis Pan ${panValue}: Left=${leftAmount.toFixed(2)}, Right=${rightAmount.toFixed(2)} for ${coeff.frequency}Hz`);
+                
+                // Audio routing: oscillator -> gainNode -> splitter -> [leftGain, rightGain] -> merger -> masterGain
                 oscillator.connect(gainNode);
-                gainNode.connect(this.masterGain);
+                gainNode.connect(channelSplitter);
+                
+                // Connect splitter outputs to separate gain controls
+                channelSplitter.connect(leftGain, 0); // Left channel
+                channelSplitter.connect(rightGain, 0); // Right channel (use same mono source)
+                
+                // Connect gains to merger inputs
+                leftGain.connect(channelMerger, 0, 0); // to left output
+                rightGain.connect(channelMerger, 0, 1); // to right output
+                
+                // Connect merger to master gain
+                channelMerger.connect(this.masterGain);
                 
                 oscillator.start();
                 
@@ -1002,17 +1031,34 @@ class ShapeEditor {
                         <div class="layer-mode-badge ${modeClass}">${modeSymbol}</div>
                         <span>${layer.name}${layer.isActive ? ' ✓' : ''}</span>
                     </div>
-                    <div class="layer-frequency">
-                        <label style="font-size: 12px; color: #6c757d; margin-bottom: 4px; display: block;">Frequency</label>
-                        <input type="number" 
-                               value="${layer.frequency}" 
-                               min="20" 
-                               max="2000" 
-                               step="1" 
-                               onchange="editor.updateLayerFrequency(${index}, this.value)"
-                               onblur="editor.validateLayerFrequency(${index}, this)"
-                               style="width: 80px; padding: 4px 6px; border: 1px solid #ddd; border-radius: 4px; font-size: 12px;">
-                        <span style="font-size: 10px; color: #6c757d;">Hz</span>
+                    <div class="layer-controls-group">
+                        <div class="layer-frequency">
+                            <label style="font-size: 12px; color: #6c757d; margin-bottom: 4px; display: block;">Frequency</label>
+                            <input type="number" 
+                                   value="${layer.frequency}" 
+                                   min="20" 
+                                   max="2000" 
+                                   step="1" 
+                                   onchange="editor.updateLayerFrequency(${index}, this.value)"
+                                   onblur="editor.validateLayerFrequency(${index}, this)"
+                                   style="width: 80px; padding: 4px 6px; border: 1px solid #ddd; border-radius: 4px; font-size: 12px;">
+                            <span style="font-size: 10px; color: #6c757d;">Hz</span>
+                        </div>
+                        <div class="layer-pan">
+                            <label style="font-size: 12px; color: #6c757d; margin-bottom: 4px; display: block;">Pan</label>
+                            <input type="number" 
+                                   value="${layer.pan}" 
+                                   min="-1" 
+                                   max="1" 
+                                   step="0.1" 
+                                   id="pan-input-${index}"
+                                   onchange="editor.updateLayerPan(${index}, this.value)"
+                                   onblur="editor.validateLayerPan(${index}, this)"
+                                   style="width: 60px; padding: 4px 6px; border: 1px solid #ddd; border-radius: 4px; font-size: 12px; text-align: center;">
+                            <span style="font-size: 10px; color: #6c757d; display: block; text-align: center; margin-top: 2px;">
+                                L ← → R
+                            </span>
+                        </div>
                     </div>
                     <div class="layer-actions">
                         <button class="${toggleClass}" onclick="editor.toggleLayerMode(${index})" title="Toggle additive/subtractive mode">
@@ -1162,6 +1208,41 @@ class ShapeEditor {
             const frequency = parseFloat(value);
             if (!isNaN(frequency) && frequency >= 20 && frequency <= 2000) {
                 this.layers[index].frequency = frequency;
+                this.updateAudio();
+            }
+        }
+    }
+    
+    updateLayerPan(index, value) {
+        if (index >= 0 && index < this.layers.length) {
+            const pan = parseFloat(value);
+            if (!isNaN(pan) && pan >= -1 && pan <= 1) {
+                console.log(`Updating layer ${index} pan to ${pan}`);
+                this.layers[index].pan = pan;
+                this.updateLayerList(); // Update UI to show pan indicator
+                this.updateAudio();
+            }
+        }
+    }
+    
+    validateLayerPan(index, inputElement) {
+        if (index >= 0 && index < this.layers.length) {
+            const value = parseFloat(inputElement.value);
+            const layer = this.layers[index];
+            
+            if (isNaN(value) || value < -1 || value > 1) {
+                // Invalid value - show error and reset to current valid value
+                inputElement.classList.add('error');
+                inputElement.value = layer.pan;
+                
+                // Remove error styling after a delay
+                setTimeout(() => {
+                    inputElement.classList.remove('error');
+                }, 2000);
+            } else {
+                // Valid value - update layer
+                inputElement.classList.remove('error');
+                layer.pan = value;
                 this.updateAudio();
             }
         }
@@ -1410,6 +1491,7 @@ class ShapeEditor {
         }
     }
     
+    
     updateEnvelopeValues(layerIndex) {
         const layer = this.layers[layerIndex];
         const canvas = document.querySelector(`canvas[data-layer-index="${layerIndex}"]`);
@@ -1466,8 +1548,11 @@ class ShapeEditor {
             layerCoefficients.forEach(coeff => {
                 // Use layer frequency as base and multiply by harmonic number
                 const actualFrequency = layer.frequency * coeff.frequency;
-                const key = actualFrequency.toFixed(3); // Use string key for floating point frequencies
+                // Include layer index and pan in the key to ensure each layer's coefficients remain separate
+                const key = `${actualFrequency.toFixed(3)}_L${index}_P${layer.pan.toFixed(1)}`; // Frequency + layer index + pan as unique key
                 const magnitude = layer.isSubtractive ? -coeff.magnitude : coeff.magnitude;
+                
+                console.log(`Layer ${index}: Freq ${actualFrequency}Hz, Pan ${layer.pan}, Key: ${key}, Magnitude: ${magnitude}`);
                 
                 if (coefficientMap.has(key)) {
                     const existing = coefficientMap.get(key);
@@ -1476,10 +1561,11 @@ class ShapeEditor {
                     existing.magnitude += magnitude;
                     console.log(`Frequency ${actualFrequency}Hz: ${oldMagnitude} + ${magnitude} = ${existing.magnitude}`); // Debug log
                     
-                    // For phase and envelope, we'll use the stronger signal's parameters
+                    // For phase, envelope, and pan, we'll use the stronger signal's parameters
                     if (Math.abs(magnitude) > Math.abs(existing.originalMagnitude)) {
                         existing.phase = coeff.phase;
                         existing.envelope = layer.envelope; // Use this layer's envelope
+                        existing.pan = layer.pan; // Use this layer's pan
                         existing.originalMagnitude = magnitude;
                         existing.harmonicNumber = coeff.frequency; // Update harmonic number too
                     }
@@ -1489,6 +1575,7 @@ class ShapeEditor {
                         magnitude: magnitude,
                         phase: coeff.phase,
                         envelope: layer.envelope, // Include layer's envelope
+                        pan: layer.pan, // Include layer's pan
                         originalMagnitude: magnitude,
                         harmonicNumber: coeff.frequency // Store original harmonic number for waveform display
                     });
@@ -1505,6 +1592,7 @@ class ShapeEditor {
                     magnitude: Math.abs(coeff.magnitude), // Keep positive for synthesis
                     phase: coeff.phase,
                     envelope: coeff.envelope, // Include envelope from the strongest layer
+                    pan: coeff.pan, // Include pan from the strongest layer
                     harmonicNumber: coeff.harmonicNumber // Include harmonic number for waveform display
                 });
             }
@@ -1773,6 +1861,12 @@ class ShapeEditor {
                 const oscillator = this.synthesizer.audioContext.createOscillator();
                 const gainNode = this.synthesizer.audioContext.createGain();
                 
+                // Create stereo panning for piano
+                const channelSplitter = this.synthesizer.audioContext.createChannelSplitter(2);
+                const channelMerger = this.synthesizer.audioContext.createChannelMerger(2);
+                const leftGain = this.synthesizer.audioContext.createGain();
+                const rightGain = this.synthesizer.audioContext.createGain();
+                
                 oscillator.frequency.value = coeff.frequency;
                 oscillator.type = 'sine';
                 
@@ -1781,8 +1875,30 @@ class ShapeEditor {
                 // Apply ADSR envelope
                 this.synthesizer.applyEnvelope(gainNode, coeff.envelope, baseGain);
                 
+                // Calculate left/right gain based on pan (-1 = left, 0 = center, 1 = right)
+                const panValue = coeff.pan || 0;
+                const leftAmount = (1 - panValue) * 0.5;
+                const rightAmount = (1 + panValue) * 0.5;
+                
+                leftGain.gain.value = leftAmount;
+                rightGain.gain.value = rightAmount;
+                
+                console.log(`Piano Pan ${panValue}: Left=${leftAmount.toFixed(2)}, Right=${rightAmount.toFixed(2)} for ${coeff.frequency}Hz`);
+                
+                // Audio routing: oscillator -> gainNode -> splitter -> [leftGain, rightGain] -> merger -> masterGain
                 oscillator.connect(gainNode);
-                gainNode.connect(this.synthesizer.masterGain);
+                gainNode.connect(channelSplitter);
+                
+                // Connect splitter outputs to separate gain controls
+                channelSplitter.connect(leftGain, 0); // Left channel
+                channelSplitter.connect(rightGain, 0); // Right channel (use same mono source)
+                
+                // Connect gains to merger inputs
+                leftGain.connect(channelMerger, 0, 0); // to left output
+                rightGain.connect(channelMerger, 0, 1); // to right output
+                
+                // Connect merger to master gain
+                channelMerger.connect(this.synthesizer.masterGain);
                 
                 oscillator.start();
                 
