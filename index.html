@@ -627,6 +627,177 @@
             color: #6c757d;
             max-width: 500px;
         }
+        
+        /* Modal Styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            animation: fadeIn 0.2s ease;
+        }
+        
+        .modal.show {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .modal-content {
+            background-color: white;
+            border-radius: 12px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            width: 90%;
+            max-width: 500px;
+            max-height: 80vh;
+            overflow-y: auto;
+            animation: slideIn 0.2s ease;
+        }
+        
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 24px 16px 24px;
+            border-bottom: 1px solid #e1e5e9;
+        }
+        
+        .modal-header h3 {
+            margin: 0;
+            color: #495057;
+            font-weight: 600;
+        }
+        
+        .modal-close {
+            font-size: 24px;
+            font-weight: bold;
+            color: #aaa;
+            cursor: pointer;
+            line-height: 1;
+        }
+        
+        .modal-close:hover {
+            color: #000;
+        }
+        
+        .modal-body {
+            padding: 24px;
+        }
+        
+        .envelope-parameter {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+        
+        .envelope-parameter label {
+            flex: 0 0 140px;
+            font-weight: 500;
+            color: #495057;
+        }
+        
+        .envelope-parameter input[type="range"] {
+            flex: 1;
+            height: 6px;
+            border-radius: 3px;
+            background: #ddd;
+            outline: none;
+            -webkit-appearance: none;
+        }
+        
+        .envelope-parameter input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #007bff;
+            cursor: pointer;
+        }
+        
+        .envelope-parameter input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #007bff;
+            cursor: pointer;
+            border: none;
+        }
+        
+        .envelope-parameter span {
+            flex: 0 0 60px;
+            text-align: right;
+            font-weight: 500;
+            color: #007bff;
+            font-family: monospace;
+        }
+        
+        .envelope-preview {
+            margin-top: 24px;
+            text-align: center;
+        }
+        
+        .envelope-preview canvas {
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background: white;
+        }
+        
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+            padding: 16px 24px 20px 24px;
+            border-top: 1px solid #e1e5e9;
+        }
+        
+        .modal-btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .modal-btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+        
+        .modal-btn-secondary:hover {
+            background: #545b62;
+        }
+        
+        .modal-btn-primary {
+            background: #007bff;
+            color: white;
+        }
+        
+        .modal-btn-primary:hover {
+            background: #0056b3;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        
+        @keyframes slideIn {
+            from { 
+                opacity: 0;
+                transform: translateY(-20px) scale(0.95);
+            }
+            to { 
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
     </style>
 </head>
 <body>
@@ -755,6 +926,45 @@
                         <div id="layerList" class="layer-list"></div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ADSR Envelope Modal -->
+    <div id="envelopeModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Edit ADSR Envelope</h3>
+                <span class="modal-close" onclick="editor.closeEnvelopeModal()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div class="envelope-parameter">
+                    <label for="modal-attack">Attack (seconds)</label>
+                    <input type="range" id="modal-attack" min="0" max="2" step="0.01" value="0.1">
+                    <span id="modal-attack-value">0.10s</span>
+                </div>
+                <div class="envelope-parameter">
+                    <label for="modal-decay">Decay (seconds)</label>
+                    <input type="range" id="modal-decay" min="0" max="2" step="0.01" value="0.2">
+                    <span id="modal-decay-value">0.20s</span>
+                </div>
+                <div class="envelope-parameter">
+                    <label for="modal-sustain">Sustain (level)</label>
+                    <input type="range" id="modal-sustain" min="0" max="1" step="0.01" value="0.7">
+                    <span id="modal-sustain-value">70%</span>
+                </div>
+                <div class="envelope-parameter">
+                    <label for="modal-release">Release (seconds)</label>
+                    <input type="range" id="modal-release" min="0" max="5" step="0.01" value="0.5">
+                    <span id="modal-release-value">0.50s</span>
+                </div>
+                <div class="envelope-preview">
+                    <canvas id="modal-envelope-canvas" width="400" height="200"></canvas>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button onclick="editor.closeEnvelopeModal()" class="modal-btn modal-btn-secondary">Cancel</button>
+                <button onclick="editor.applyEnvelopeChanges()" class="modal-btn modal-btn-primary">Apply</button>
             </div>
         </div>
     </div>
