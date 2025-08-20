@@ -191,6 +191,21 @@ class Shape {
         this.closed = true;
     }
     
+    createSquare(centerX, centerY, size) {
+        this.clear();
+        this.setCenterPoint(centerX, centerY);
+        
+        const halfSize = size / 2;
+        
+        // Create square vertices (clockwise from top-right)
+        this.addVertex(centerX + halfSize, centerY - halfSize); // Top-right
+        this.addVertex(centerX + halfSize, centerY + halfSize); // Bottom-right
+        this.addVertex(centerX - halfSize, centerY + halfSize); // Bottom-left
+        this.addVertex(centerX - halfSize, centerY - halfSize); // Top-left
+        
+        this.closed = true;
+    }
+    
     deselectAll() {
         this.vertices.forEach(vertex => vertex.selected = false);
     }
@@ -411,6 +426,10 @@ class Layer {
     createCircle(centerX, centerY, radius) {
         this.shape.createCircle(centerX, centerY, radius);
     }
+    
+    createSquare(centerX, centerY, size) {
+        this.shape.createSquare(centerX, centerY, size);
+    }
 }
 
 class AudioSynthesizer {
@@ -444,44 +463,43 @@ class AudioSynthesizer {
     computeFourierCoefficients(vertices, centerPoint) {
         if (!vertices || vertices.length < 3) return [];
         
+        // New approach: Trace the shape at constant angular velocity and project the distance
         const coefficients = [];
-        const numSamples = vertices.length;
+        const numSamples = 1024; // Higher resolution for better accuracy
+        const waveform = [];
         
-        // Convert vertices to polar coordinates relative to center
-        const polarPoints = vertices.map(vertex => {
-            const dx = vertex.x - centerPoint.x;
-            const dy = vertex.y - centerPoint.y;
-            const radius = Math.sqrt(dx * dx + dy * dy);
-            let angle = Math.atan2(dy, dx);
-            if (angle < 0) angle += 2 * Math.PI;
-            return { radius, angle };
-        });
+        // Step 1: Create a high-resolution waveform by tracing the shape
+        for (let i = 0; i < numSamples; i++) {
+            const angle = (2 * Math.PI * i) / numSamples;
+            const distance = this.getDistanceToShapeAtAngle(vertices, centerPoint, angle);
+            waveform.push(distance);
+        }
         
-        // Sort by angle to ensure proper ordering
-        polarPoints.sort((a, b) => a.angle - b.angle);
-        
-        // Compute Fourier coefficients for the radius function
+        // Step 2: Perform Fourier analysis on the waveform
         for (let k = 0; k < Math.min(this.maxHarmonics, Math.floor(numSamples / 2)); k++) {
             let realPart = 0;
             let imagPart = 0;
             
             for (let n = 0; n < numSamples; n++) {
-                const angle = (2 * Math.PI * n) / numSamples;
-                const radius = polarPoints[n % polarPoints.length].radius;
-                
-                realPart += radius * Math.cos(k * angle);
-                imagPart -= radius * Math.sin(k * angle);
+                const angle = (2 * Math.PI * k * n) / numSamples;
+                realPart += waveform[n] * Math.cos(angle);
+                imagPart -= waveform[n] * Math.sin(angle);
             }
             
             realPart /= numSamples;
             imagPart /= numSamples;
             
+            // For k=0 (DC component), we only want the real part
+            if (k === 0) {
+                imagPart = 0;
+            }
+            
             const magnitude = Math.sqrt(realPart * realPart + imagPart * imagPart);
             const phase = Math.atan2(imagPart, realPart);
             
-            if (magnitude > 0.1) { // Filter out very small coefficients
+            if (magnitude > 0.001) {
                 coefficients.push({
-                    frequency: k === 0 ? 1 : k,
+                    frequency: k === 0 ? 1 : k, // Harmonic number (1 = fundamental)
                     magnitude: magnitude / 100, // Normalize
                     phase: phase
                 });
@@ -489,6 +507,63 @@ class AudioSynthesizer {
         }
         
         return coefficients;
+    }
+    
+    getDistanceToShapeAtAngle(vertices, centerPoint, angle) {
+        // Cast a ray from the center at the given angle and find where it intersects the shape
+        const rayDirection = { x: Math.cos(angle), y: Math.sin(angle) };
+        const rayStart = { x: centerPoint.x, y: centerPoint.y };
+        
+        let closestDistance = 0;
+        let foundIntersection = false;
+        
+        // Check intersection with each edge of the polygon
+        for (let i = 0; i < vertices.length; i++) {
+            const vertex1 = vertices[i];
+            const vertex2 = vertices[(i + 1) % vertices.length];
+            
+            const intersection = this.rayLineIntersection(
+                rayStart, rayDirection,
+                { x: vertex1.x, y: vertex1.y }, { x: vertex2.x, y: vertex2.y }
+            );
+            
+            if (intersection && intersection.distance > 0) {
+                if (!foundIntersection || intersection.distance < closestDistance) {
+                    closestDistance = intersection.distance;
+                    foundIntersection = true;
+                }
+            }
+        }
+        
+        // If no intersection found (shouldn't happen with closed shapes), return a default
+        return foundIntersection ? closestDistance : 100;
+    }
+    
+    rayLineIntersection(rayStart, rayDirection, lineStart, lineEnd) {
+        // Ray-line intersection using parametric equations
+        const dx = lineEnd.x - lineStart.x;
+        const dy = lineEnd.y - lineStart.y;
+        const det = rayDirection.x * dy - rayDirection.y * dx;
+        
+        if (Math.abs(det) < 1e-10) {
+            return null; // Ray and line are parallel
+        }
+        
+        const u = ((lineStart.x - rayStart.x) * dy - (lineStart.y - rayStart.y) * dx) / det;
+        const v = ((lineStart.x - rayStart.x) * rayDirection.y - (lineStart.y - rayStart.y) * rayDirection.x) / det;
+        
+        if (u >= 0 && v >= 0 && v <= 1) {
+            // Intersection point is at rayStart + u * rayDirection
+            const intersectionX = rayStart.x + u * rayDirection.x;
+            const intersectionY = rayStart.y + u * rayDirection.y;
+            const distance = Math.sqrt(
+                (intersectionX - rayStart.x) * (intersectionX - rayStart.x) +
+                (intersectionY - rayStart.y) * (intersectionY - rayStart.y)
+            );
+            return { distance, x: intersectionX, y: intersectionY };
+        }
+        
+        return null; // No intersection within the line segment
     }
     
     async startSynthesis(coefficients) {
@@ -1135,11 +1210,11 @@ class ShapeEditor {
         this.layers.push(layer);
         this.activeLayerIndex = this.layers.length - 1;
         
-        // Create a default circle for the new layer (smaller than the original)
+        // Create a default square for the new layer
         const centerX = this.canvas.width / 2;
         const centerY = this.canvas.height / 2;
-        const radius = 60; // Smaller radius to make it visually distinct
-        layer.createCircle(centerX, centerY, radius);
+        const size = 120; // Size of the square to make it visually distinct
+        layer.createSquare(centerX, centerY, size);
         
         this.selectedVertex = null;
         this.selectedAngle = null;
