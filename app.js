@@ -1894,7 +1894,9 @@ class ShapeEditor {
         this.spectrumCtx.fillStyle = '#f8f9fa';
         this.spectrumCtx.fillRect(0, 0, width, height);
         
-        if (!this.synthesizer.isPlaying) {
+        // Show spectrum if main synthesizer is playing OR if piano notes are active
+        const hasActiveNotes = this.activeNotes && this.activeNotes.size > 0;
+        if (!this.synthesizer.isPlaying && !hasActiveNotes) {
             this.spectrumCtx.fillStyle = '#666';
             this.spectrumCtx.font = '12px Arial';
             this.spectrumCtx.textAlign = 'center';
