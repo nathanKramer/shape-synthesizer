@@ -902,14 +902,7 @@ class ShapeEditor {
         });
         
         document.getElementById('deleteVertexBtn').addEventListener('click', () => {
-            const activeLayer = this.getActiveLayer();
-            if (this.selectedVertex && activeLayer) {
-                activeLayer.shape.removeVertex(this.selectedVertex);
-                this.selectedVertex = null;
-                this.updateAudio();
-                this.updateUI();
-                this.draw();
-            }
+            this.deleteVertex();
         });
         
         document.getElementById('addLayerBtn').addEventListener('click', () => {
@@ -931,6 +924,17 @@ class ShapeEditor {
         
     }
     
+    deleteVertex() {
+      const activeLayer = this.getActiveLayer();
+      if (this.selectedVertex && activeLayer) {
+          activeLayer.shape.removeVertex(this.selectedVertex);
+          this.selectedVertex = null;
+          this.updateAudio();
+          this.updateUI();
+          this.draw();
+      }
+    }
+
     getMousePos(e) {
         const rect = this.canvas.getBoundingClientRect();
         const scaleX = this.canvas.width / rect.width;
@@ -2268,6 +2272,10 @@ class ShapeEditor {
                 this.cycleToNextLayer();
             }
             return;
+        }
+
+        if (e.key === 'Backspace') {
+            this.deleteVertex();
         }
         
         // Prevent triggering on input fields for other keys
