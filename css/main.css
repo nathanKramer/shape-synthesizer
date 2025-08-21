@@ -1,0 +1,135 @@
+/* Main layout and typography */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 20px;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    min-height: 100vh;
+    overflow-x: hidden;
+}
+
+h1 {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    font-size: 2.5rem;
+    margin: 0 0 24px 0;
+    font-weight: 700;
+}
+
+h3 {
+    color: #495057;
+    font-weight: 600;
+    margin-bottom: 16px;
+}
+
+.container {
+    max-width: 100vw;
+    width: 100%;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 20px;
+    min-height: calc(100vh - 40px);
+    padding: 0 10px;
+    box-sizing: border-box;
+}
+
+.content-area {
+    display: grid;
+    grid-template-columns: minmax(280px, 320px) 1fr minmax(280px, 320px);
+    gap: 16px;
+    align-items: start;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.canvas-section {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.preview-section {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+#canvas {
+    border: 2px solid #333;
+    background: white;
+    border-radius: 12px;
+    cursor: crosshair;
+    display: block;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    max-width: 100%;
+    height: auto;
+}
+
+.instructions {
+    margin-top: 20px;
+    padding: 15px;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.vertex {
+    fill: #ff6b6b;
+    stroke: #333;
+    stroke-width: 2;
+}
+
+.vertex:hover {
+    fill: #ff5252;
+}
+
+.vertex.selected {
+    fill: #4caf50;
+}
+
+/* Responsive Design */
+@media (max-width: 1200px) {
+    .content-area {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto auto;
+        gap: 16px;
+    }
+    
+    .preview-section {
+        order: -2;
+    }
+    
+    .sidebar {
+        order: -1;
+    }
+}
+
+@media (max-width: 768px) {
+    body {
+        padding: 10px;
+    }
+    
+    h1 {
+        font-size: 2rem;
+    }
+    
+    #canvas {
+        width: 100%;
+        height: auto;
+        max-width: 100%;
+    }
+}
