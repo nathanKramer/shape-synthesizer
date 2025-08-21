@@ -391,10 +391,7 @@ class Layer {
     }
     
     draw(ctx, selectedAngle = null, isDragging = false, isRotating = false, isResizing = false) {
-        if (!this.isVisible) {
-          console.log("Shape is invisible, skipping draw");
-          return;
-        }
+        if (!this.isVisible) return;
         
         ctx.save();
         ctx.globalAlpha = this.opacity * (this.isActive ? 1.0 : 0.3);
