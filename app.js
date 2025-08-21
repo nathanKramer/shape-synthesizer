@@ -391,7 +391,10 @@ class Layer {
     }
     
     draw(ctx, selectedAngle = null, isDragging = false, isRotating = false, isResizing = false) {
-        if (!this.isVisible) return;
+        if (!this.isVisible) {
+          console.log("Shape is invisible, skipping draw");
+          return;
+        }
         
         ctx.save();
         ctx.globalAlpha = this.opacity * (this.isActive ? 1.0 : 0.3);
@@ -1353,13 +1356,12 @@ class ShapeEditor {
     }
     
     addNewLayer() {
-        // Deactivate current layer
-        if (this.getActiveLayer()) {
-            this.getActiveLayer().isActive = false;
-        }
+        // Deactivate all layers
+        this.layers.forEach(layer => layer.isActive = false);
         
         const layer = new Layer(this.nextLayerId++);
         layer.isActive = true;
+        layer.isVisible = true; // Explicitly ensure visibility
         this.layers.push(layer);
         this.activeLayerIndex = this.layers.length - 1;
         
@@ -1471,10 +1473,8 @@ class ShapeEditor {
             return newVertex;
         });
         duplicatedLayer.shape.closed = originalLayer.shape.closed;
-        duplicatedLayer.shape.centerPoint = originalLayer.shape.centerPoint ? {
-            x: originalLayer.shape.centerPoint.x,
-            y: originalLayer.shape.centerPoint.y
-        } : null;
+        duplicatedLayer.shape.centerPoint = originalLayer.shape.centerPoint ? 
+            new CenterPoint(originalLayer.shape.centerPoint.x, originalLayer.shape.centerPoint.y) : null;
         
         // Deactivate all layers and activate the new one
         this.layers.forEach(layer => layer.isActive = false);
