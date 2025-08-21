@@ -1464,16 +1464,17 @@ class ShapeEditor {
         };
         
         // Deep copy the shape vertices
-        duplicatedLayer.shape.vertices = originalLayer.shape.vertices.map(vertex => ({
-            x: vertex.x + 20, // Offset slightly so it's visible
-            y: vertex.y + 20,
-            dragging: false
-        }));
+        duplicatedLayer.shape.vertices = originalLayer.shape.vertices.map(vertex => {
+            const newVertex = new Vertex(vertex.x, vertex.y);
+            newVertex.selected = false;
+            newVertex.dragging = false;
+            return newVertex;
+        });
         duplicatedLayer.shape.closed = originalLayer.shape.closed;
-        duplicatedLayer.shape.centerPoint = {
-            x: originalLayer.shape.centerPoint.x + 20,
-            y: originalLayer.shape.centerPoint.y + 20
-        };
+        duplicatedLayer.shape.centerPoint = originalLayer.shape.centerPoint ? {
+            x: originalLayer.shape.centerPoint.x,
+            y: originalLayer.shape.centerPoint.y
+        } : null;
         
         // Deactivate all layers and activate the new one
         this.layers.forEach(layer => layer.isActive = false);
