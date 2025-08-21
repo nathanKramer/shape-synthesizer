@@ -419,6 +419,8 @@ export class ShapeEditor {
     getCombinedCoefficients() {
         const combinedCoefficients = [];
         const coefficientMap = new Map();
+        const numSamples = 1024;
+        let combinedWaveform = new Array(numSamples).fill(0);
         
         console.log(`Processing ${this.layers.length} layers`); // Debug log
         
@@ -432,6 +434,16 @@ export class ShapeEditor {
                 layer.shape.vertices,
                 layer.shape.centerPoint
             );
+            
+            // Add this layer's waveform to the combined waveform
+            if (this.synthesizer.lastWaveform) {
+                const layerWaveform = this.synthesizer.lastWaveform;
+                const sign = layer.isSubtractive ? -1 : 1;
+                
+                for (let i = 0; i < Math.min(numSamples, layerWaveform.length); i++) {
+                    combinedWaveform[i] += sign * layerWaveform[i];
+                }
+            }
             
             console.log(`Layer ${index} (${layer.isSubtractive ? 'subtractive' : 'additive'}): ${layerCoefficients.length} coefficients`); // Debug log
             
@@ -495,7 +507,11 @@ export class ShapeEditor {
             }
         });
         
+        // Store the combined waveform for preview
+        this.synthesizer.setCombinedWaveform(combinedWaveform);
+        
         console.log(`Final combined coefficients: ${combinedCoefficients.length}`); // Debug log
+        console.log('Combined waveform sample:', combinedWaveform.slice(0, 10).map(v => v.toFixed(2)));
         return combinedCoefficients;
     }
     

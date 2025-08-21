@@ -8,6 +8,8 @@ export class AudioSynthesizer {
         this.isPlaying = false;
         this.volume = 0.5;
         this.maxHarmonics = 20;
+        this.lastWaveform = null; // Store the original shape projection waveform
+        this.combinedWaveform = null; // Store the combined multi-layer waveform
     }
     
     async initAudio() {
@@ -44,6 +46,13 @@ export class AudioSynthesizer {
             const yCoordinate = point.y - centerPoint.y;
             waveform.push(yCoordinate);
         }
+        
+        // Store the original waveform for preview
+        this.lastWaveform = [...waveform];
+        
+        // Debug: Log first few waveform values to see the pattern
+        console.log('Waveform sample (first 20 values):', waveform.slice(0, 20).map(v => v.toFixed(2)));
+        console.log('Shape has', vertices.length, 'vertices, perimeter points:', perimeterPoints.length);
         
         // Step 2: Perform Fourier analysis on the waveform
         for (let k = 0; k < Math.min(this.maxHarmonics, Math.floor(numSamples / 2)); k++) {
@@ -82,9 +91,10 @@ export class AudioSynthesizer {
     generatePerimeterPoints(vertices, numSamples) {
         const perimeterPoints = [];
         
-        // Calculate total perimeter length
-        let totalLength = 0;
+        // Calculate total perimeter length and cumulative distances
         const segmentLengths = [];
+        const cumulativeDistances = [0];
+        let totalLength = 0;
         
         for (let i = 0; i < vertices.length; i++) {
             const vertex1 = vertices[i];
@@ -95,31 +105,35 @@ export class AudioSynthesizer {
             );
             segmentLengths.push(length);
             totalLength += length;
+            cumulativeDistances.push(totalLength);
         }
         
         // Generate points evenly spaced around the perimeter
-        let currentDistance = 0;
-        let currentSegment = 0;
-        let segmentProgress = 0;
-        
         for (let i = 0; i < numSamples; i++) {
             const targetDistance = (i / numSamples) * totalLength;
             
             // Find which segment contains this distance
-            while (currentDistance + segmentLengths[currentSegment] < targetDistance && 
-                   currentSegment < vertices.length - 1) {
-                currentDistance += segmentLengths[currentSegment];
-                currentSegment++;
-                segmentProgress = 0;
+            let segmentIndex = 0;
+            for (let j = 0; j < cumulativeDistances.length - 1; j++) {
+                if (targetDistance >= cumulativeDistances[j] && targetDistance < cumulativeDistances[j + 1]) {
+                    segmentIndex = j;
+                    break;
+                }
             }
             
-            // Interpolate within the current segment
-            const remainingDistance = targetDistance - currentDistance;
-            const segmentLength = segmentLengths[currentSegment];
-            const t = segmentLength > 0 ? remainingDistance / segmentLength : 0;
+            // Handle the edge case where targetDistance equals totalLength
+            if (targetDistance >= totalLength) {
+                segmentIndex = segmentLengths.length - 1;
+            }
             
-            const vertex1 = vertices[currentSegment];
-            const vertex2 = vertices[(currentSegment + 1) % vertices.length];
+            // Interpolate within the segment
+            const segmentStart = cumulativeDistances[segmentIndex];
+            const segmentLength = segmentLengths[segmentIndex];
+            const distanceIntoSegment = targetDistance - segmentStart;
+            const t = segmentLength > 0 ? distanceIntoSegment / segmentLength : 0;
+            
+            const vertex1 = vertices[segmentIndex];
+            const vertex2 = vertices[(segmentIndex + 1) % vertices.length];
             
             const point = {
                 x: vertex1.x + t * (vertex2.x - vertex1.x),
@@ -253,7 +267,70 @@ export class AudioSynthesizer {
         return dataArray;
     }
     
+    setCombinedWaveform(waveform) {
+        this.combinedWaveform = waveform ? [...waveform] : null;
+    }
+
     generateWaveform(coefficients, sampleCount = 512) {
+        // Use the combined multi-layer waveform if available (priority over single layer)
+        if (this.combinedWaveform && this.combinedWaveform.length > 0) {
+            const waveform = new Float32Array(sampleCount);
+            const originalLength = this.combinedWaveform.length;
+            
+            // Resample the combined waveform to match the requested sample count
+            for (let i = 0; i < sampleCount; i++) {
+                const sourceIndex = (i / sampleCount) * originalLength;
+                const index1 = Math.floor(sourceIndex);
+                const index2 = Math.min(index1 + 1, originalLength - 1);
+                const t = sourceIndex - index1;
+                
+                // Linear interpolation
+                const value1 = this.combinedWaveform[index1] || 0;
+                const value2 = this.combinedWaveform[index2] || 0;
+                waveform[i] = value1 + t * (value2 - value1);
+            }
+            
+            // Normalize the waveform to prevent clipping
+            const maxAmplitude = Math.max(...waveform.map(Math.abs));
+            if (maxAmplitude > 0) {
+                for (let i = 0; i < sampleCount; i++) {
+                    waveform[i] /= maxAmplitude;
+                }
+            }
+            
+            return waveform;
+        }
+        
+        // Use the single layer waveform if available
+        if (this.lastWaveform && this.lastWaveform.length > 0) {
+            const waveform = new Float32Array(sampleCount);
+            const originalLength = this.lastWaveform.length;
+            
+            // Resample the original waveform to match the requested sample count
+            for (let i = 0; i < sampleCount; i++) {
+                const sourceIndex = (i / sampleCount) * originalLength;
+                const index1 = Math.floor(sourceIndex);
+                const index2 = Math.min(index1 + 1, originalLength - 1);
+                const t = sourceIndex - index1;
+                
+                // Linear interpolation
+                const value1 = this.lastWaveform[index1] || 0;
+                const value2 = this.lastWaveform[index2] || 0;
+                waveform[i] = value1 + t * (value2 - value1);
+            }
+            
+            // Normalize the waveform to prevent clipping
+            const maxAmplitude = Math.max(...waveform.map(Math.abs));
+            if (maxAmplitude > 0) {
+                for (let i = 0; i < sampleCount; i++) {
+                    waveform[i] /= maxAmplitude;
+                }
+            }
+            
+            return waveform;
+        }
+        
+        // Fallback: reconstruct from harmonics if no original waveform available
         const waveform = new Float32Array(sampleCount);
         
         if (!coefficients || coefficients.length === 0) {
@@ -266,8 +343,8 @@ export class AudioSynthesizer {
             let sample = 0;
             
             for (const coeff of coefficients) {
-                // For waveform preview, use the original harmonic number to show one cycle
-                const harmonicNumber = coeff.harmonicNumber || 1;
+                // Use frequency property (not harmonicNumber)
+                const harmonicNumber = coeff.frequency || 1;
                 
                 // Add each harmonic: amplitude * sin(harmonic * t + phase)
                 sample += coeff.magnitude * Math.sin(harmonicNumber * t + coeff.phase);
