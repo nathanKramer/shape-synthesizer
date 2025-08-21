@@ -26,19 +26,23 @@ export class AudioSynthesizer {
         }
     }
     
-    computeFourierCoefficients(vertices, centerPoint) {
+    computeShapeProjectionCoefficients(vertices, centerPoint) {
         if (!vertices || vertices.length < 3) return [];
         
-        // New approach: Trace the shape at constant angular velocity and project the distance
+        // Simple harmonic motion: trace the shape perimeter and project y-coordinates
         const coefficients = [];
         const numSamples = 1024; // Higher resolution for better accuracy
         const waveform = [];
         
-        // Step 1: Create a high-resolution waveform by tracing the shape
+        // Step 1: Create perimeter points by interpolating between vertices
+        const perimeterPoints = this.generatePerimeterPoints(vertices, numSamples);
+        
+        // Step 2: Project y-coordinates of perimeter points to create waveform
         for (let i = 0; i < numSamples; i++) {
-            const angle = (2 * Math.PI * i) / numSamples;
-            const distance = this.getDistanceToShapeAtAngle(vertices, centerPoint, angle);
-            waveform.push(distance);
+            const point = perimeterPoints[i];
+            // Simple harmonic motion: use y-coordinate relative to center as waveform value
+            const yCoordinate = point.y - centerPoint.y;
+            waveform.push(yCoordinate);
         }
         
         // Step 2: Perform Fourier analysis on the waveform
@@ -75,62 +79,59 @@ export class AudioSynthesizer {
         return coefficients;
     }
     
-    getDistanceToShapeAtAngle(vertices, centerPoint, angle) {
-        // Cast a ray from the center at the given angle and find where it intersects the shape
-        const rayDirection = { x: Math.cos(angle), y: Math.sin(angle) };
-        const rayStart = { x: centerPoint.x, y: centerPoint.y };
+    generatePerimeterPoints(vertices, numSamples) {
+        const perimeterPoints = [];
         
-        let closestDistance = 0;
-        let foundIntersection = false;
+        // Calculate total perimeter length
+        let totalLength = 0;
+        const segmentLengths = [];
         
-        // Check intersection with each edge of the polygon
         for (let i = 0; i < vertices.length; i++) {
             const vertex1 = vertices[i];
             const vertex2 = vertices[(i + 1) % vertices.length];
-            
-            const intersection = this.rayLineIntersection(
-                rayStart, rayDirection,
-                { x: vertex1.x, y: vertex1.y }, { x: vertex2.x, y: vertex2.y }
+            const length = Math.sqrt(
+                Math.pow(vertex2.x - vertex1.x, 2) + 
+                Math.pow(vertex2.y - vertex1.y, 2)
             );
-            
-            if (intersection && intersection.distance > 0) {
-                if (!foundIntersection || intersection.distance < closestDistance) {
-                    closestDistance = intersection.distance;
-                    foundIntersection = true;
-                }
-            }
+            segmentLengths.push(length);
+            totalLength += length;
         }
         
-        // If no intersection found (shouldn't happen with closed shapes), return a default
-        return foundIntersection ? closestDistance : 100;
+        // Generate points evenly spaced around the perimeter
+        let currentDistance = 0;
+        let currentSegment = 0;
+        let segmentProgress = 0;
+        
+        for (let i = 0; i < numSamples; i++) {
+            const targetDistance = (i / numSamples) * totalLength;
+            
+            // Find which segment contains this distance
+            while (currentDistance + segmentLengths[currentSegment] < targetDistance && 
+                   currentSegment < vertices.length - 1) {
+                currentDistance += segmentLengths[currentSegment];
+                currentSegment++;
+                segmentProgress = 0;
+            }
+            
+            // Interpolate within the current segment
+            const remainingDistance = targetDistance - currentDistance;
+            const segmentLength = segmentLengths[currentSegment];
+            const t = segmentLength > 0 ? remainingDistance / segmentLength : 0;
+            
+            const vertex1 = vertices[currentSegment];
+            const vertex2 = vertices[(currentSegment + 1) % vertices.length];
+            
+            const point = {
+                x: vertex1.x + t * (vertex2.x - vertex1.x),
+                y: vertex1.y + t * (vertex2.y - vertex1.y)
+            };
+            
+            perimeterPoints.push(point);
+        }
+        
+        return perimeterPoints;
     }
     
-    rayLineIntersection(rayStart, rayDirection, lineStart, lineEnd) {
-        // Ray-line intersection using parametric equations
-        const dx = lineEnd.x - lineStart.x;
-        const dy = lineEnd.y - lineStart.y;
-        const det = rayDirection.x * dy - rayDirection.y * dx;
-        
-        if (Math.abs(det) < 1e-10) {
-            return null; // Ray and line are parallel
-        }
-        
-        const u = ((lineStart.x - rayStart.x) * dy - (lineStart.y - rayStart.y) * dx) / det;
-        const v = ((lineStart.x - rayStart.x) * rayDirection.y - (lineStart.y - rayStart.y) * rayDirection.x) / det;
-        
-        if (u >= 0 && v >= 0 && v <= 1) {
-            // Intersection point is at rayStart + u * rayDirection
-            const intersectionX = rayStart.x + u * rayDirection.x;
-            const intersectionY = rayStart.y + u * rayDirection.y;
-            const distance = Math.sqrt(
-                (intersectionX - rayStart.x) * (intersectionX - rayStart.x) +
-                (intersectionY - rayStart.y) * (intersectionY - rayStart.y)
-            );
-            return { distance, x: intersectionX, y: intersectionY };
-        }
-        
-        return null; // No intersection within the line segment
-    }
     
     async startSynthesis(coefficients) {
         await this.initAudio();

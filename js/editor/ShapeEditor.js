@@ -428,7 +428,7 @@ export class ShapeEditor {
                 return;
             }
             
-            const layerCoefficients = this.synthesizer.computeFourierCoefficients(
+            const layerCoefficients = this.synthesizer.computeShapeProjectionCoefficients(
                 layer.shape.vertices,
                 layer.shape.centerPoint
             );
