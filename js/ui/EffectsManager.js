@@ -1,9 +1,11 @@
 import { VibratoEffect } from '../audio/VibratoEffect.js';
+import { DelayEffect } from '../audio/DelayEffect.js';
 
 export class EffectsManager {
     constructor(shapeEditor) {
         this.editor = shapeEditor;
         this.vibratoEffect = null;
+        this.delayEffect = null;
         this.isGlobalBypass = false;
         this.setupEffectsUI();
     }
@@ -15,9 +17,13 @@ export class EffectsManager {
         
         const effectsRack = this.editor.synthesizer.getEffectsRack();
         
-        // Create and add vibrato effect
+        // Create and add vibrato effect (first in chain)
         this.vibratoEffect = new VibratoEffect(this.editor.synthesizer.audioContext);
         effectsRack.addEffect(this.vibratoEffect);
+        
+        // Create and add delay effect (after vibrato)
+        this.delayEffect = new DelayEffect(this.editor.synthesizer.audioContext);
+        effectsRack.addEffect(this.delayEffect);
         
         this.updateEffectsUI();
     }
@@ -62,6 +68,50 @@ export class EffectsManager {
                 }
             });
         }
+        
+        // Delay controls
+        const delayEnabled = document.getElementById('delayEnabled');
+        if (delayEnabled) {
+            delayEnabled.addEventListener('change', (e) => {
+                this.toggleDelayEnabled(e.target.checked);
+            });
+        }
+        
+        const delayTime = document.getElementById('delayTime');
+        const delayTimeValue = document.getElementById('delayTimeValue');
+        if (delayTime && delayTimeValue) {
+            delayTime.addEventListener('input', (e) => {
+                const time = parseFloat(e.target.value);
+                delayTimeValue.textContent = `${time.toFixed(2)}s`;
+                if (this.delayEffect) {
+                    this.delayEffect.setDelayTime(time);
+                }
+            });
+        }
+        
+        const delayFeedback = document.getElementById('delayFeedback');
+        const delayFeedbackValue = document.getElementById('delayFeedbackValue');
+        if (delayFeedback && delayFeedbackValue) {
+            delayFeedback.addEventListener('input', (e) => {
+                const feedback = parseFloat(e.target.value);
+                delayFeedbackValue.textContent = `${Math.round(feedback * 100)}%`;
+                if (this.delayEffect) {
+                    this.delayEffect.setFeedback(feedback);
+                }
+            });
+        }
+        
+        const delayWetLevel = document.getElementById('delayWetLevel');
+        const delayWetLevelValue = document.getElementById('delayWetLevelValue');
+        if (delayWetLevel && delayWetLevelValue) {
+            delayWetLevel.addEventListener('input', (e) => {
+                const wetLevel = parseFloat(e.target.value);
+                delayWetLevelValue.textContent = `${Math.round(wetLevel * 100)}%`;
+                if (this.delayEffect) {
+                    this.delayEffect.setWetLevel(wetLevel);
+                }
+            });
+        }
     }
     
     toggleGlobalBypass() {
@@ -88,6 +138,23 @@ export class EffectsManager {
         
         // Auto-expand when enabled, auto-collapse when disabled
         this.setEffectCollapsed('vibratoEffect', !enabled);
+        
+        this.updateEffectsUI();
+    }
+    
+    toggleDelayEnabled(enabled) {
+        if (this.delayEffect) {
+            this.delayEffect.setEnabled(enabled);
+            
+            // Rebuild the effects chain to reflect the change
+            const effectsRack = this.editor.synthesizer.getEffectsRack();
+            if (effectsRack) {
+                effectsRack.rebuildEffectChain();
+            }
+        }
+        
+        // Auto-expand when enabled, auto-collapse when disabled
+        this.setEffectCollapsed('delayEffect', !enabled);
         
         this.updateEffectsUI();
     }
@@ -154,6 +221,37 @@ export class EffectsManager {
                 }
             });
         }
+        
+        // Update delay effect UI
+        const delayModule = document.getElementById('delayEffect');
+        const delayStatus = document.getElementById('delayStatus');
+        const delayEnabled = document.getElementById('delayEnabled');
+        
+        if (this.delayEffect && delayModule && delayStatus && delayEnabled) {
+            const isEnabled = this.delayEffect.isEnabled() && !this.isGlobalBypass;
+            
+            // Update checkbox
+            delayEnabled.checked = this.delayEffect.isEnabled();
+            
+            // Update status indicator
+            if (isEnabled) {
+                delayStatus.textContent = 'ON';
+                delayStatus.className = 'effect-status on';
+                delayModule.classList.add('enabled');
+            } else {
+                delayStatus.textContent = 'OFF';
+                delayStatus.className = 'effect-status off';
+                delayModule.classList.remove('enabled');
+            }
+            
+            // Disable controls if globally bypassed
+            const delayControls = delayModule.querySelectorAll('input');
+            delayControls.forEach(control => {
+                if (control.id !== 'delayEnabled') {
+                    control.disabled = this.isGlobalBypass;
+                }
+            });
+        }
     }
     
     // Method to be called when audio is initialized
@@ -170,5 +268,9 @@ export class EffectsManager {
         // Set initial collapse state for vibrato (collapsed if disabled)
         const vibratoEnabled = this.vibratoEffect?.isEnabled() || false;
         this.setEffectCollapsed('vibratoEffect', !vibratoEnabled);
+        
+        // Set initial collapse state for delay (collapsed if disabled)
+        const delayEnabled = this.delayEffect?.isEnabled() || false;
+        this.setEffectCollapsed('delayEffect', !delayEnabled);
     }
 }
