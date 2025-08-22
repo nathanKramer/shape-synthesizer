@@ -294,6 +294,24 @@ export class ShapeEditor {
         }
     }
     
+    toggleLayerMute(index) {
+        if (index >= 0 && index < this.layers.length) {
+            this.layers[index].isMuted = !this.layers[index].isMuted;
+            this.updateAudio();
+            this.updateUI();
+            this.draw();
+        }
+    }
+    
+    toggleLayerSolo(index) {
+        if (index >= 0 && index < this.layers.length) {
+            this.layers[index].isSolo = !this.layers[index].isSolo;
+            this.updateAudio();
+            this.updateUI();
+            this.draw();
+        }
+    }
+    
     deleteLayer(index) {
         if (this.layers.length <= 1) return; // Keep at least one layer
         
@@ -328,6 +346,8 @@ export class ShapeEditor {
         // Copy all properties from the original layer
         duplicatedLayer.isSubtractive = originalLayer.isSubtractive;
         duplicatedLayer.isVisible = originalLayer.isVisible;
+        duplicatedLayer.isMuted = false; // Don't copy mute state
+        duplicatedLayer.isSolo = false; // Don't copy solo state
         duplicatedLayer.opacity = originalLayer.opacity;
         duplicatedLayer.frequency = originalLayer.frequency;
         duplicatedLayer.pan = originalLayer.pan;
@@ -481,9 +501,22 @@ export class ShapeEditor {
         
         console.log(`Processing ${this.layers.length} layers`); // Debug log
         
+        // Check if any layers are solo'd
+        const hasSoloedLayers = this.layers.some(layer => layer.isSolo);
+        
         this.layers.forEach((layer, index) => {
             if (!layer.isVisible || layer.shape.vertices.length < 3 || !layer.shape.centerPoint) {
                 console.log(`Skipping layer ${index}: not ready`); // Debug log
+                return;
+            }
+            
+            // Solo/Mute logic:
+            // - If any layer is solo'd, only play solo'd layers
+            // - If no layers are solo'd, play all non-muted layers
+            // - Solo overrides mute (solo'd layers play even if muted)
+            const shouldPlay = hasSoloedLayers ? layer.isSolo : !layer.isMuted;
+            if (!shouldPlay) {
+                console.log(`Skipping layer ${index}: ${hasSoloedLayers ? 'not solo' : 'muted'}`); // Debug log
                 return;
             }
             

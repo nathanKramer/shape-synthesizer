@@ -496,3 +496,51 @@ input[type="range"] {
 .shape-btn:active {
     transform: translateY(0);
 }
+
+/* Solo/Mute Button Styles */
+.mute-btn, .solo-btn {
+    padding: 4px 8px;
+    font-size: 12px;
+    border-radius: 4px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-weight: bold;
+    min-width: 32px;
+}
+
+.mute-btn {
+    background: #6c757d;
+    color: white;
+}
+
+.mute-btn:hover {
+    background: #5a6268;
+}
+
+.mute-btn.active {
+    background: #dc3545;
+    color: white;
+}
+
+.mute-btn.active:hover {
+    background: #c82333;
+}
+
+.solo-btn {
+    background: #6c757d;
+    color: white;
+}
+
+.solo-btn:hover {
+    background: #5a6268;
+}
+
+.solo-btn.active {
+    background: #ffc107;
+    color: #212529;
+}
+
+.solo-btn.active:hover {
+    background: #e0a800;
+}

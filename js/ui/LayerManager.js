@@ -63,7 +63,9 @@ export class LayerManager {
                         </div>
                     </div>
                 </div>
-                <div class="layer-actions" style="display: flex; justify-content: center; gap: 8px; padding-top: 8px; border-top: 1px solid #dee2e6; margin-top: 8px;">
+                <div class="layer-actions" style="display: flex; justify-content: center; gap: 6px; padding-top: 8px; border-top: 1px solid #dee2e6; margin-top: 8px;">
+                    <button class="mute-btn ${layer.isMuted ? 'active' : ''}" onclick="editor.toggleLayerMute(${index})" title="${layer.isMuted ? 'Unmute layer' : 'Mute layer'}">${layer.isMuted ? '🔇' : '🔊'}</button>
+                    <button class="solo-btn ${layer.isSolo ? 'active' : ''}" onclick="editor.toggleLayerSolo(${index})" title="${layer.isSolo ? 'Unsolo layer' : 'Solo layer'}">S</button>
                     <button class="secondary" onclick="editor.duplicateLayer(${index})" title="Duplicate layer">📋</button>
                     ${this.editor.layers.length > 1 ? `<button class="danger" onclick="editor.deleteLayer(${index})" title="Delete layer">🗑️</button>` : ''}
                 </div>

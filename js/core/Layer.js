@@ -8,6 +8,8 @@ export class Layer {
         this.isSubtractive = true; // Default to subtractive
         this.isVisible = true;
         this.isActive = false;
+        this.isMuted = false;
+        this.isSolo = false;
         this.opacity = 1.0;
         this.frequency = 220; // Base frequency in Hz (A3 note)
         this.pan = 0; // Pan position (-1 = left, 0 = center, 1 = right)
@@ -25,7 +27,21 @@ export class Layer {
         if (!this.isVisible) return;
         
         ctx.save();
-        ctx.globalAlpha = this.opacity * (this.isActive ? 1.0 : 0.3);
+        
+        // Calculate opacity based on active state and solo/mute status
+        let baseOpacity = this.opacity * (this.isActive ? 1.0 : 0.3);
+        
+        // Reduce opacity for muted layers (unless they're active)
+        if (this.isMuted && !this.isActive) {
+            baseOpacity *= 0.2;
+        }
+        
+        // Enhance opacity for solo'd layers
+        if (this.isSolo) {
+            baseOpacity = Math.min(1.0, baseOpacity * 1.2);
+        }
+        
+        ctx.globalAlpha = baseOpacity;
         
         // Add visual feedback based on interaction mode
         if (isDragging) {
@@ -59,6 +75,14 @@ export class Layer {
         // Draw subtractive indicator
         if (this.isSubtractive && this.shape.closed) {
             this.drawSubtractiveIndicator(ctx);
+        }
+        
+        // Draw solo/mute indicators
+        if (this.isMuted && this.shape.centerPoint) {
+            this.drawMuteIndicator(ctx);
+        }
+        if (this.isSolo && this.shape.centerPoint) {
+            this.drawSoloIndicator(ctx);
         }
     }
     
@@ -132,6 +156,43 @@ export class Layer {
         ctx.moveTo(centerX - 8, centerY);
         ctx.lineTo(centerX + 8, centerY);
         ctx.stroke();
+        ctx.restore();
+    }
+    
+    drawMuteIndicator(ctx) {
+        if (!this.shape.centerPoint) return;
+        
+        const centerX = this.shape.centerPoint.x;
+        const centerY = this.shape.centerPoint.y;
+        
+        ctx.save();
+        ctx.fillStyle = '#dc3545';
+        ctx.font = 'bold 16px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        
+        // Draw mute symbol (M) offset from center
+        ctx.fillText('M', centerX + 20, centerY - 20);
+        ctx.restore();
+    }
+    
+    drawSoloIndicator(ctx) {
+        if (!this.shape.centerPoint) return;
+        
+        const centerX = this.shape.centerPoint.x;
+        const centerY = this.shape.centerPoint.y;
+        
+        ctx.save();
+        ctx.fillStyle = '#ffc107';
+        ctx.strokeStyle = '#212529';
+        ctx.lineWidth = 1;
+        ctx.font = 'bold 16px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        
+        // Draw solo symbol (S) offset from center
+        ctx.strokeText('S', centerX - 20, centerY - 20);
+        ctx.fillText('S', centerX - 20, centerY - 20);
         ctx.restore();
     }
     
