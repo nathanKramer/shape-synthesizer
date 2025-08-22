@@ -685,84 +685,19 @@ export class ShapeEditor {
         // Initialize effects if not already done
         await this.effectsManager.onAudioInitialized();
         
-        // Get combined coefficients from all layers (same as main synthesizer)
+        // Get combined coefficients from all layers
         const combinedCoefficients = this.getCombinedCoefficients();
         
         if (!combinedCoefficients || combinedCoefficients.length === 0) {
             return;
         }
         
-        
-        // Scale coefficients to the note frequency
-        // Pitch shift the entire synth: multiply all frequencies by the ratio of note frequency to reference
-        const referenceFrequency = 220; // A3 - same as default layer frequency
-        const pitchRatio = noteInfo.frequency / referenceFrequency;
-        
-        const scaledCoefficients = combinedCoefficients.map(coeff => ({
-            ...coeff,
-            frequency: coeff.frequency * pitchRatio, // Scale ALL frequencies by the same ratio
-            envelope: coeff.envelope || { attack: 0.1, decay: 0.2, sustain: 0.7, release: 0.5 }
-        }));
-        
-        // Start synthesis for this note
-        const noteOscillators = [];
-        const noteGainNodes = [];
-        
-        
-        scaledCoefficients.forEach(coeff => {
-            if (coeff.magnitude > 0) {
-                const oscillator = this.synthesizer.audioContext.createOscillator();
-                const gainNode = this.synthesizer.audioContext.createGain();
-                
-                // Create stereo panning for piano
-                const channelSplitter = this.synthesizer.audioContext.createChannelSplitter(2);
-                const channelMerger = this.synthesizer.audioContext.createChannelMerger(2);
-                const leftGain = this.synthesizer.audioContext.createGain();
-                const rightGain = this.synthesizer.audioContext.createGain();
-                
-                oscillator.frequency.value = coeff.frequency;
-                oscillator.type = 'sine';
-                
-                const baseGain = Math.min(Math.abs(coeff.magnitude) * 0.3, 0.2);
-                
-                // Apply ADSR envelope
-                this.synthesizer.applyEnvelope(gainNode, coeff.envelope, baseGain);
-                
-                // Calculate left/right gain based on pan (-1 = left, 0 = center, 1 = right)
-                const panValue = coeff.pan || 0;
-                const leftAmount = (1 - panValue) * 0.5;
-                const rightAmount = (1 + panValue) * 0.5;
-                
-                leftGain.gain.value = leftAmount;
-                rightGain.gain.value = rightAmount;
-                
-                
-                // Audio routing: oscillator -> gainNode -> splitter -> [leftGain, rightGain] -> merger -> masterGain
-                oscillator.connect(gainNode);
-                gainNode.connect(channelSplitter);
-                
-                // Connect splitter outputs to separate gain controls
-                channelSplitter.connect(leftGain, 0); // Left channel
-                channelSplitter.connect(rightGain, 0); // Right channel (use same mono source)
-                
-                // Connect gains to merger inputs
-                leftGain.connect(channelMerger, 0, 0); // to left output
-                rightGain.connect(channelMerger, 0, 1); // to right output
-                
-                // Connect merger to master gain
-                channelMerger.connect(this.synthesizer.masterGain);
-                
-                oscillator.start();
-                
-                noteOscillators.push(oscillator);
-                noteGainNodes.push(gainNode);
-            }
-        });
+        // Use the unified synthesis method
+        const noteData = await this.synthesizer.createNote(combinedCoefficients, noteInfo.frequency);
         
         // Store note info for cleanup
         this.activeNotes.set(key, {
-            oscillators: noteOscillators,
-            gainNodes: noteGainNodes,
+            ...noteData,
             noteInfo: noteInfo
         });
         
@@ -774,26 +709,10 @@ export class ShapeEditor {
         const noteData = this.activeNotes.get(key);
         if (!noteData) return;
         
-        const now = this.synthesizer.audioContext.currentTime;
         const envelope = this.getActiveLayer()?.envelope || { release: 0.1 };
         
-        // Apply release phase
-        noteData.gainNodes.forEach(gainNode => {
-            gainNode.gain.cancelScheduledValues(now);
-            gainNode.gain.setValueAtTime(gainNode.gain.value, now);
-            gainNode.gain.linearRampToValueAtTime(0, now + envelope.release);
-        });
-        
-        // Stop oscillators after release
-        setTimeout(() => {
-            noteData.oscillators.forEach(osc => {
-                try {
-                    osc.stop();
-                } catch (e) {
-                    // Oscillator already stopped
-                }
-            });
-        }, envelope.release * 1000);
+        // Use the unified stop method
+        this.synthesizer.stopNote(noteData, envelope.release);
         
         this.activeNotes.delete(key);
         

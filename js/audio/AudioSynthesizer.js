@@ -160,60 +160,8 @@ export class AudioSynthesizer {
         this.oscillators = [];
         this.gainNodes = [];
         
-        coefficients.forEach((coeff, index) => {
-            if (coeff.magnitude > 0) {
-                const oscillator = this.audioContext.createOscillator();
-                const gainNode = this.audioContext.createGain();
-                
-                // Create stereo panning
-                const channelSplitter = this.audioContext.createChannelSplitter(2);
-                const channelMerger = this.audioContext.createChannelMerger(2);
-                const leftGain = this.audioContext.createGain();
-                const rightGain = this.audioContext.createGain();
-                
-                oscillator.frequency.value = coeff.frequency; // Use frequency directly in Hz
-                oscillator.type = 'sine';
-                
-                // Use magnitude as amplitude, with some scaling
-                const baseGain = Math.min(Math.abs(coeff.magnitude) * 0.3, 0.2);
-                
-                // Apply envelope if available
-                if (coeff.envelope) {
-                    this.applyEnvelope(gainNode, coeff.envelope, baseGain);
-                } else {
-                    gainNode.gain.value = baseGain;
-                }
-                
-                // Calculate left/right gain based on pan (-1 = left, 0 = center, 1 = right)
-                const panValue = coeff.pan || 0;
-                const leftAmount = (1 - panValue) * 0.5;
-                const rightAmount = (1 + panValue) * 0.5;
-                
-                leftGain.gain.value = leftAmount;
-                rightGain.gain.value = rightAmount;
-                
-                
-                // Audio routing: oscillator -> gainNode -> splitter -> [leftGain, rightGain] -> merger -> masterGain
-                oscillator.connect(gainNode);
-                gainNode.connect(channelSplitter);
-                
-                // Connect splitter outputs to separate gain controls
-                channelSplitter.connect(leftGain, 0); // Left channel
-                channelSplitter.connect(rightGain, 0); // Right channel (use same mono source)
-                
-                // Connect gains to merger inputs
-                leftGain.connect(channelMerger, 0, 0); // to left output
-                rightGain.connect(channelMerger, 0, 1); // to right output
-                
-                // Connect merger to master gain
-                channelMerger.connect(this.masterGain);
-                
-                oscillator.start();
-                
-                this.oscillators.push(oscillator);
-                this.gainNodes.push(gainNode);
-            }
-        });
+        // Use the unified oscillator creation method
+        const result = this.createOscillatorsFromCoefficients(coefficients, this.gainNodes, this.oscillators);
         
         this.isPlaying = true;
     }
@@ -278,6 +226,117 @@ export class AudioSynthesizer {
     
     getEffectsRack() {
         return this.effectsRack;
+    }
+    
+    // Unified method for creating oscillators from coefficients
+    createOscillatorsFromCoefficients(coefficients, outputGainNodes = null, outputOscillators = null) {
+        const createdOscillators = outputOscillators || [];
+        const createdGainNodes = outputGainNodes || [];
+        
+        coefficients.forEach((coeff) => {
+            if (coeff.magnitude > 0) {
+                const oscillator = this.audioContext.createOscillator();
+                const gainNode = this.audioContext.createGain();
+                
+                // Create stereo panning
+                const channelSplitter = this.audioContext.createChannelSplitter(2);
+                const channelMerger = this.audioContext.createChannelMerger(2);
+                const leftGain = this.audioContext.createGain();
+                const rightGain = this.audioContext.createGain();
+                
+                oscillator.frequency.value = coeff.frequency;
+                oscillator.type = 'sine';
+                
+                // Use magnitude as amplitude, with some scaling
+                const baseGain = Math.min(Math.abs(coeff.magnitude) * 0.3, 0.2);
+                
+                // Apply envelope if available
+                if (coeff.envelope) {
+                    this.applyEnvelope(gainNode, coeff.envelope, baseGain);
+                } else {
+                    gainNode.gain.value = baseGain;
+                }
+                
+                // Calculate left/right gain based on pan (-1 = left, 0 = center, 1 = right)
+                const panValue = coeff.pan || 0;
+                const leftAmount = (1 - panValue) * 0.5;
+                const rightAmount = (1 + panValue) * 0.5;
+                
+                leftGain.gain.value = leftAmount;
+                rightGain.gain.value = rightAmount;
+                
+                // Audio routing: oscillator -> gainNode -> splitter -> [leftGain, rightGain] -> merger -> masterGain
+                oscillator.connect(gainNode);
+                gainNode.connect(channelSplitter);
+                
+                // Connect splitter outputs to separate gain controls
+                channelSplitter.connect(leftGain, 0); // Left channel
+                channelSplitter.connect(rightGain, 0); // Right channel (use same mono source)
+                
+                // Connect gains to merger inputs
+                leftGain.connect(channelMerger, 0, 0); // to left output
+                rightGain.connect(channelMerger, 0, 1); // to right output
+                
+                // Connect merger to master gain
+                channelMerger.connect(this.masterGain);
+                
+                oscillator.start();
+                
+                createdOscillators.push(oscillator);
+                createdGainNodes.push(gainNode);
+            }
+        });
+        
+        return { oscillators: createdOscillators, gainNodes: createdGainNodes };
+    }
+    
+    // Method for creating a note with pitch scaling
+    async createNote(baseCoefficients, noteFrequency, referenceFrequency = 220) {
+        await this.initAudio();
+        
+        // Scale coefficients to the note frequency
+        const pitchRatio = noteFrequency / referenceFrequency;
+        const scaledCoefficients = baseCoefficients.map(coeff => ({
+            ...coeff,
+            frequency: coeff.frequency * pitchRatio,
+            envelope: coeff.envelope || { attack: 0.1, decay: 0.2, sustain: 0.7, release: 0.5 }
+        }));
+        
+        // Create oscillators for this note
+        const noteOscillators = [];
+        const noteGainNodes = [];
+        const result = this.createOscillatorsFromCoefficients(scaledCoefficients, noteGainNodes, noteOscillators);
+        
+        return {
+            oscillators: result.oscillators,
+            gainNodes: result.gainNodes,
+            frequency: noteFrequency
+        };
+    }
+    
+    // Method for stopping a specific note
+    stopNote(noteData, releaseTime = 0.1) {
+        if (!noteData || !noteData.gainNodes) return;
+        
+        const now = this.audioContext.currentTime;
+        
+        // Apply release phase to all gain nodes
+        noteData.gainNodes.forEach(gainNode => {
+            gainNode.gain.cancelScheduledValues(now);
+            gainNode.gain.setValueAtTime(gainNode.gain.value, now);
+            gainNode.gain.linearRampToValueAtTime(0, now + releaseTime);
+        });
+        
+        // Stop oscillators after release
+        setTimeout(() => {
+            noteData.oscillators.forEach(osc => {
+                try {
+                    osc.stop();
+                } catch (e) {
+                    // Oscillator already stopped
+                }
+            });
+        }, releaseTime * 1000);
     }
 
     generateWaveform(coefficients, sampleCount = 512) {
