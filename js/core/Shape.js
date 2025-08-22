@@ -239,6 +239,21 @@ export class Shape {
         this.closed = true;
     }
     
+    createTriangle(centerX, centerY, radius) {
+        this.clear();
+        this.setCenterPoint(centerX, centerY);
+        
+        // Create equilateral triangle vertices (with top vertex pointing up)
+        for (let i = 0; i < 3; i++) {
+            const angle = (i / 3) * Math.PI * 2 - Math.PI / 2; // Start from top (-π/2)
+            const x = centerX + Math.cos(angle) * radius;
+            const y = centerY + Math.sin(angle) * radius;
+            this.addVertex(x, y);
+        }
+        
+        this.closed = true;
+    }
+    
     deselectAll() {
         this.vertices.forEach(vertex => vertex.selected = false);
     }

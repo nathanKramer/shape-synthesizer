@@ -146,4 +146,8 @@ export class Layer {
     createSquare(centerX, centerY, size) {
         this.shape.createSquare(centerX, centerY, size);
     }
+    
+    createTriangle(centerX, centerY, radius) {
+        this.shape.createTriangle(centerX, centerY, radius);
+    }
 }

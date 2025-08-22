@@ -109,6 +109,35 @@ export class ShapeEditor {
             this.synthesizer.setVolume(volume);
             volumeValue.textContent = `${e.target.value}%`;
         });
+        
+        // Shape preset buttons
+        const squareBtn = document.getElementById('squareBtn');
+        const circleBtn = document.getElementById('circleBtn');
+        const triangleBtn = document.getElementById('triangleBtn');
+        
+        if (squareBtn) {
+            squareBtn.addEventListener('click', () => {
+                this.replaceActiveLayerShape('square');
+            });
+        } else {
+            console.error('Square button not found');
+        }
+        
+        if (circleBtn) {
+            circleBtn.addEventListener('click', () => {
+                this.replaceActiveLayerShape('circle');
+            });
+        } else {
+            console.error('Circle button not found');
+        }
+        
+        if (triangleBtn) {
+            triangleBtn.addEventListener('click', () => {
+                this.replaceActiveLayerShape('triangle');
+            });
+        } else {
+            console.error('Triangle button not found');
+        }
     }
     
     deleteVertex() {
@@ -120,6 +149,34 @@ export class ShapeEditor {
             this.updateUI();
             this.draw();
         }
+    }
+    
+    replaceActiveLayerShape(shapeType) {
+        const activeLayer = this.getActiveLayer();
+        if (!activeLayer) return;
+        
+        const centerX = this.canvas.width / 2;
+        const centerY = this.canvas.height / 2;
+        const size = 100;
+        
+        this.selectedVertex = null;
+        this.selectedAngle = null;
+        
+        switch (shapeType) {
+            case 'square':
+                activeLayer.createSquare(centerX, centerY, size * 1.2);
+                break;
+            case 'circle':
+                activeLayer.createCircle(centerX, centerY, size);
+                break;
+            case 'triangle':
+                activeLayer.createTriangle(centerX, centerY, size);
+                break;
+        }
+        
+        this.updateAudio();
+        this.updateUI();
+        this.draw();
     }
     
     // Delegate drawing to the CanvasRenderer
