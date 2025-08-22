@@ -267,14 +267,14 @@ export class LayerManager {
         
         switch (phase) {
             case 'attack':
-                // Attack time based on X position (0.01 to 2.0 seconds)
-                const attackTime = Math.max(0.01, Math.min(2.0, ((mouseX - padding) / (canvasWidth - padding * 2)) * 2.0));
+                // Attack time based on X position (0.01 to 4.0 seconds)
+                const attackTime = Math.max(0.01, Math.min(4.0, ((mouseX - padding) / (canvasWidth - padding * 2)) * 4.0));
                 layer.envelope.attack = attackTime;
                 break;
                 
             case 'decay':
                 // Decay time and sustain level
-                const decayTime = Math.max(0.01, Math.min(2.0, ((mouseX - padding) / (canvasWidth - padding * 2)) * 2.0));
+                const decayTime = Math.max(0.01, Math.min(4.0, ((mouseX - padding) / (canvasWidth - padding * 2)) * 4.0));
                 layer.envelope.decay = decayTime;
                 layer.envelope.sustain = normalizedY;
                 break;
@@ -286,7 +286,7 @@ export class LayerManager {
                 
             case 'release':
                 // Release time based on distance from sustain end
-                const releaseTime = Math.max(0.01, Math.min(5.0, ((mouseX - padding) / (canvasWidth - padding * 2)) * 5.0));
+                const releaseTime = Math.max(0.01, Math.min(10.0, ((mouseX - padding) / (canvasWidth - padding * 2)) * 10.0));
                 layer.envelope.release = releaseTime;
                 break;
         }

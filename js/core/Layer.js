@@ -16,10 +16,10 @@ export class Layer {
         
         // ADSR Envelope parameters (in seconds)
         this.envelope = {
-            attack: 0.1,   // Attack time (0.01 - 2.0 seconds)
-            decay: 0.2,    // Decay time (0.01 - 2.0 seconds)
+            attack: 0.1,   // Attack time (0.01 - 4.0 seconds)
+            decay: 0.2,    // Decay time (0.01 - 4.0 seconds)
             sustain: 0.7,  // Sustain level (0.0 - 1.0)
-            release: 0.5   // Release time (0.01 - 5.0 seconds)
+            release: 0.5   // Release time (0.01 - 10.0 seconds)
         };
     }
     
