@@ -596,8 +596,8 @@ input[type="range"] {
 .effects-rack-content {
     padding: 20px;
     display: flex;
-    gap: 20px;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 16px;
 }
 
 .effect-module {
@@ -605,9 +605,11 @@ input[type="range"] {
     border: 2px solid #e9ecef;
     border-radius: 10px;
     padding: 16px;
-    min-width: 200px;
-    flex: 1;
+    width: 100%;
     transition: all 0.2s ease;
+    cursor: default;
+    position: relative;
+    box-sizing: border-box;
 }
 
 .effect-module:hover {
@@ -625,7 +627,7 @@ input[type="range"] {
 }
 
 .effect-module.collapsed {
-    min-width: 160px;
+    /* No width restriction needed for vertical layout */
 }
 
 .effect-header {
@@ -633,24 +635,13 @@ input[type="range"] {
     justify-content: space-between;
     align-items: center;
     margin-bottom: 16px;
-    cursor: pointer;
-    user-select: none;
 }
 
 .effect-module.collapsed .effect-header {
     margin-bottom: 0;
 }
 
-.effect-header:hover {
-    background: rgba(0, 0, 0, 0.05);
-    border-radius: 6px;
-    padding: 4px 8px;
-    margin: -4px -8px 12px -8px;
-}
-
-.effect-module.collapsed .effect-header:hover {
-    margin: -4px -8px -4px -8px;
-}
+/* Remove old drag hover styles */
 
 .effect-title {
     display: flex;
@@ -688,6 +679,64 @@ input[type="range"] {
     pointer-events: auto;
 }
 
+/* Arrow Button Styles */
+.effect-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.effect-arrow-btn {
+    background: #6c757d;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    padding: 4px 6px;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    min-width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.effect-arrow-btn:hover:not(:disabled) {
+    background: #5a6268;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+.effect-arrow-btn:active:not(:disabled) {
+    transform: translateY(0);
+}
+
+.effect-arrow-btn:disabled {
+    background: #dee2e6;
+    color: #adb5bd;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+.effect-up-btn {
+    background: #28a745;
+}
+
+.effect-up-btn:hover:not(:disabled) {
+    background: #218838;
+}
+
+.effect-down-btn {
+    background: #dc3545;
+}
+
+.effect-down-btn:hover:not(:disabled) {
+    background: #c82333;
+}
+
 .effect-status {
     font-size: 12px;
     font-weight: bold;
@@ -707,8 +756,8 @@ input[type="range"] {
 }
 
 .effect-controls {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 12px;
     transition: all 0.3s ease;
     overflow: hidden;
@@ -742,15 +791,27 @@ input[type="range"] {
     border-radius: 4px;
 }
 
-/* Responsive adjustments for effects rack */
+/* Medium screen adjustments for effects rack */
+@media (max-width: 1024px) {
+    .effect-controls {
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    }
+}
+
+/* Small screen adjustments for effects rack */
 @media (max-width: 768px) {
     .effects-rack-content {
         padding: 16px;
-        gap: 16px;
+        gap: 12px;
     }
     
     .effect-module {
-        min-width: 180px;
+        padding: 12px;
+    }
+    
+    .effect-controls {
+        grid-template-columns: 1fr;
+        gap: 8px;
     }
     
     .effects-rack-header {
@@ -758,5 +819,23 @@ input[type="range"] {
         flex-direction: column;
         gap: 12px;
         text-align: center;
+    }
+    
+    .effect-header {
+        margin-bottom: 12px;
+    }
+    
+    .effect-module.collapsed .effect-header {
+        margin-bottom: 0;
+    }
+    
+    .effect-actions {
+        gap: 6px;
+    }
+    
+    .effect-arrow-btn {
+        min-width: 20px;
+        height: 20px;
+        font-size: 10px;
     }
 }

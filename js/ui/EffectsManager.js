@@ -26,6 +26,7 @@ export class EffectsManager {
         effectsRack.addEffect(this.delayEffect);
         
         this.updateEffectsUI();
+        this.updateArrowButtonStates();
     }
     
     setupEffectsUI() {
@@ -272,5 +273,73 @@ export class EffectsManager {
         // Set initial collapse state for delay (collapsed if disabled)
         const delayEnabled = this.delayEffect?.isEnabled() || false;
         this.setEffectCollapsed('delayEffect', !delayEnabled);
+    }
+    
+    moveEffectUp(effectId) {
+        const effectModule = document.getElementById(effectId);
+        if (!effectModule) return;
+        
+        const previousSibling = effectModule.previousElementSibling;
+        if (previousSibling && previousSibling.classList.contains('effect-module')) {
+            // Move this effect before its previous sibling
+            effectModule.parentNode.insertBefore(effectModule, previousSibling);
+            this.updateEffectsOrder();
+        }
+    }
+    
+    moveEffectDown(effectId) {
+        const effectModule = document.getElementById(effectId);
+        if (!effectModule) return;
+        
+        const nextSibling = effectModule.nextElementSibling;
+        if (nextSibling && nextSibling.classList.contains('effect-module')) {
+            // Move this effect after its next sibling
+            effectModule.parentNode.insertBefore(nextSibling, effectModule);
+            this.updateEffectsOrder();
+        }
+    }
+    
+    updateEffectsOrder() {
+        // Get current DOM order
+        const modules = Array.from(document.querySelectorAll('.effect-module'));
+        const orderedEffectTypes = modules.map(module => module.dataset.effectType);
+        
+        // Map effect types to effect objects
+        const effectMap = {
+            'vibrato': this.vibratoEffect,
+            'delay': this.delayEffect
+        };
+        
+        const newOrder = orderedEffectTypes
+            .map(type => effectMap[type])
+            .filter(effect => effect !== null && effect !== undefined);
+        
+        // Update the effects rack
+        if (newOrder.length > 0) {
+            const effectsRack = this.editor.synthesizer.getEffectsRack();
+            if (effectsRack) {
+                effectsRack.reorderEffects(newOrder);
+            }
+        }
+        
+        // Update button states based on position
+        this.updateArrowButtonStates();
+    }
+    
+    updateArrowButtonStates() {
+        const modules = Array.from(document.querySelectorAll('.effect-module'));
+        
+        modules.forEach((module, index) => {
+            const upBtn = module.querySelector('.effect-up-btn');
+            const downBtn = module.querySelector('.effect-down-btn');
+            
+            if (upBtn) {
+                upBtn.disabled = index === 0; // Disable if first
+            }
+            
+            if (downBtn) {
+                downBtn.disabled = index === modules.length - 1; // Disable if last
+            }
+        });
     }
 }

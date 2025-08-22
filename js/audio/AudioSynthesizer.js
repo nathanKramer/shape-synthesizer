@@ -327,15 +327,29 @@ export class AudioSynthesizer {
             gainNode.gain.linearRampToValueAtTime(0, now + releaseTime);
         });
         
-        // Stop oscillators after release
+        // Stop oscillators after release and clean up references
         setTimeout(() => {
             noteData.oscillators.forEach(osc => {
                 try {
                     osc.stop();
+                    osc.disconnect(); // Explicitly disconnect to help GC
                 } catch (e) {
                     // Oscillator already stopped
                 }
             });
+            
+            // Clean up gain nodes
+            noteData.gainNodes.forEach(gainNode => {
+                try {
+                    gainNode.disconnect();
+                } catch (e) {
+                    // Already disconnected
+                }
+            });
+            
+            // Clear the arrays to help garbage collection
+            noteData.oscillators.length = 0;
+            noteData.gainNodes.length = 0;
         }, releaseTime * 1000);
     }
 

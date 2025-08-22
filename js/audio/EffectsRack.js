@@ -28,6 +28,10 @@ export class EffectsRack {
     removeEffect(effect) {
         const index = this.effects.indexOf(effect);
         if (index > -1) {
+            // Clean up the effect before removing it
+            if (effect && typeof effect.destroy === 'function') {
+                effect.destroy();
+            }
             this.effects.splice(index, 1);
             this.rebuildEffectChain();
         }
@@ -95,5 +99,40 @@ export class EffectsRack {
     
     getEffects() {
         return [...this.effects];
+    }
+    
+    reorderEffects(newOrder) {
+        // newOrder should be an array of effect objects in the desired order
+        if (!Array.isArray(newOrder) || newOrder.length !== this.effects.length) {
+            throw new Error('Invalid reorder array: must contain all effects exactly once');
+        }
+        
+        // Verify all effects are present
+        const currentEffectSet = new Set(this.effects);
+        const newOrderSet = new Set(newOrder);
+        if (currentEffectSet.size !== newOrderSet.size || 
+            ![...currentEffectSet].every(effect => newOrderSet.has(effect))) {
+            throw new Error('Invalid reorder array: must contain all current effects');
+        }
+        
+        // Update the effects array
+        this.effects = [...newOrder];
+        
+        // Rebuild the audio chain with new order
+        this.rebuildEffectChain();
+    }
+    
+    moveEffect(fromIndex, toIndex) {
+        if (fromIndex < 0 || fromIndex >= this.effects.length || 
+            toIndex < 0 || toIndex >= this.effects.length) {
+            throw new Error('Invalid indices for moveEffect');
+        }
+        
+        // Remove effect from old position and insert at new position
+        const effect = this.effects.splice(fromIndex, 1)[0];
+        this.effects.splice(toIndex, 0, effect);
+        
+        // Rebuild the audio chain
+        this.rebuildEffectChain();
     }
 }

@@ -20,14 +20,18 @@
                 <button id="effectsToggle" class="effects-toggle">Bypass All</button>
             </div>
             <div class="effects-rack-content">
-                <div class="effect-module collapsed" id="vibratoEffect">
-                    <div class="effect-header" onclick="editor.effectsManager.toggleEffectCollapse('vibratoEffect')">
+                <div class="effect-module collapsed" id="vibratoEffect" data-effect-type="vibrato">
+                    <div class="effect-header">
                         <div class="effect-title">
-                            <span class="effect-collapse-icon">▶</span>
+                            <span class="effect-collapse-icon" onclick="editor.effectsManager.toggleEffectCollapse('vibratoEffect')">▶</span>
                             <input type="checkbox" id="vibratoEnabled" class="effect-enable" onclick="event.stopPropagation()">
                             <label for="vibratoEnabled" onclick="event.stopPropagation()">Vibrato</label>
                         </div>
-                        <div class="effect-status" id="vibratoStatus">OFF</div>
+                        <div class="effect-actions">
+                            <button class="effect-arrow-btn effect-up-btn" onclick="editor.effectsManager.moveEffectUp('vibratoEffect')" title="Move Up">▲</button>
+                            <button class="effect-arrow-btn effect-down-btn" onclick="editor.effectsManager.moveEffectDown('vibratoEffect')" title="Move Down">▼</button>
+                            <div class="effect-status" id="vibratoStatus">OFF</div>
+                        </div>
                     </div>
                     <div class="effect-controls">
                         <div class="effect-parameter">
@@ -43,14 +47,18 @@
                     </div>
                 </div>
                 
-                <div class="effect-module collapsed" id="delayEffect">
-                    <div class="effect-header" onclick="editor.effectsManager.toggleEffectCollapse('delayEffect')">
+                <div class="effect-module collapsed" id="delayEffect" data-effect-type="delay">
+                    <div class="effect-header">
                         <div class="effect-title">
-                            <span class="effect-collapse-icon">▶</span>
+                            <span class="effect-collapse-icon" onclick="editor.effectsManager.toggleEffectCollapse('delayEffect')">▶</span>
                             <input type="checkbox" id="delayEnabled" class="effect-enable" onclick="event.stopPropagation()">
                             <label for="delayEnabled" onclick="event.stopPropagation()">Delay</label>
                         </div>
-                        <div class="effect-status" id="delayStatus">OFF</div>
+                        <div class="effect-actions">
+                            <button class="effect-arrow-btn effect-up-btn" onclick="editor.effectsManager.moveEffectUp('delayEffect')" title="Move Up">▲</button>
+                            <button class="effect-arrow-btn effect-down-btn" onclick="editor.effectsManager.moveEffectDown('delayEffect')" title="Move Down">▼</button>
+                            <div class="effect-status" id="delayStatus">OFF</div>
+                        </div>
                     </div>
                     <div class="effect-controls">
                         <div class="effect-parameter">
