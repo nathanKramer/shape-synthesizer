@@ -51,8 +51,6 @@ export class AudioSynthesizer {
         this.lastWaveform = [...waveform];
         
         // Debug: Log first few waveform values to see the pattern
-        console.log('Waveform sample (first 20 values):', waveform.slice(0, 20).map(v => v.toFixed(2)));
-        console.log('Shape has', vertices.length, 'vertices, perimeter points:', perimeterPoints.length);
         
         // Step 2: Perform Fourier analysis on the waveform
         for (let k = 0; k < Math.min(this.maxHarmonics, Math.floor(numSamples / 2)); k++) {
@@ -186,7 +184,6 @@ export class AudioSynthesizer {
                 leftGain.gain.value = leftAmount;
                 rightGain.gain.value = rightAmount;
                 
-                console.log(`Synthesis Pan ${panValue}: Left=${leftAmount.toFixed(2)}, Right=${rightAmount.toFixed(2)} for ${coeff.frequency}Hz`);
                 
                 // Audio routing: oscillator -> gainNode -> splitter -> [leftGain, rightGain] -> merger -> masterGain
                 oscillator.connect(gainNode);

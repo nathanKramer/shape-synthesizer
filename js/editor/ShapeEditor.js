@@ -120,7 +120,6 @@ export class ShapeEditor {
                 this.replaceActiveLayerShape('square');
             });
         } else {
-            console.error('Square button not found');
         }
         
         if (circleBtn) {
@@ -128,7 +127,6 @@ export class ShapeEditor {
                 this.replaceActiveLayerShape('circle');
             });
         } else {
-            console.error('Circle button not found');
         }
         
         if (triangleBtn) {
@@ -136,7 +134,6 @@ export class ShapeEditor {
                 this.replaceActiveLayerShape('triangle');
             });
         } else {
-            console.error('Triangle button not found');
         }
     }
     
@@ -274,7 +271,6 @@ export class ShapeEditor {
         
         const nextIndex = (this.activeLayerIndex + 1) % this.layers.length;
         this.setActiveLayer(nextIndex);
-        console.log(`Cycled to next layer: ${nextIndex + 1}/${this.layers.length}`);
     }
     
     cycleToPreviousLayer() {
@@ -282,7 +278,6 @@ export class ShapeEditor {
         
         const prevIndex = (this.activeLayerIndex - 1 + this.layers.length) % this.layers.length;
         this.setActiveLayer(prevIndex);
-        console.log(`Cycled to previous layer: ${prevIndex + 1}/${this.layers.length}`);
     }
     
     toggleLayerMode(index) {
@@ -404,7 +399,6 @@ export class ShapeEditor {
         if (index >= 0 && index < this.layers.length) {
             const pan = parseFloat(value);
             if (!isNaN(pan) && pan >= -1 && pan <= 1) {
-                console.log(`Updating layer ${index} pan to ${pan}`);
                 this.layers[index].pan = pan;
                 this.updateLayerList(); // Update UI to show pan indicator
                 this.updateAudio();
@@ -499,14 +493,12 @@ export class ShapeEditor {
         const numSamples = 1024;
         let combinedWaveform = new Array(numSamples).fill(0);
         
-        console.log(`Processing ${this.layers.length} layers`); // Debug log
         
         // Check if any layers are solo'd
         const hasSoloedLayers = this.layers.some(layer => layer.isSolo);
         
         this.layers.forEach((layer, index) => {
             if (!layer.isVisible || layer.shape.vertices.length < 3 || !layer.shape.centerPoint) {
-                console.log(`Skipping layer ${index}: not ready`); // Debug log
                 return;
             }
             
@@ -516,7 +508,6 @@ export class ShapeEditor {
             // - Solo overrides mute (solo'd layers play even if muted)
             const shouldPlay = hasSoloedLayers ? layer.isSolo : !layer.isMuted;
             if (!shouldPlay) {
-                console.log(`Skipping layer ${index}: ${hasSoloedLayers ? 'not solo' : 'muted'}`); // Debug log
                 return;
             }
             
@@ -535,7 +526,6 @@ export class ShapeEditor {
                 }
             }
             
-            console.log(`Layer ${index} (${layer.isSubtractive ? 'subtractive' : 'additive'}): ${layerCoefficients.length} coefficients`); // Debug log
             
             layerCoefficients.forEach(coeff => {
                 // Use layer frequency as base and multiply by harmonic number
@@ -544,14 +534,12 @@ export class ShapeEditor {
                 const key = `${actualFrequency.toFixed(3)}`; // Only frequency as key for proper layer combination
                 const magnitude = layer.isSubtractive ? -coeff.magnitude : coeff.magnitude;
                 
-                console.log(`Layer ${index}: Freq ${actualFrequency}Hz, Pan ${layer.pan}, Key: ${key}, Magnitude: ${magnitude}`);
                 
                 if (coefficientMap.has(key)) {
                     const existing = coefficientMap.get(key);
                     const oldMagnitude = existing.magnitude;
                     // Combine magnitudes (additive/subtractive)
                     existing.magnitude += magnitude;
-                    console.log(`Frequency ${actualFrequency}Hz: ${oldMagnitude} + ${magnitude} = ${existing.magnitude}`); // Debug log
                     
                     // For phase and envelope, use the stronger signal's parameters
                     if (Math.abs(magnitude) > Math.abs(existing.originalMagnitude)) {
@@ -578,7 +566,6 @@ export class ShapeEditor {
                         originalMagnitude: magnitude,
                         harmonicNumber: coeff.frequency // Store original harmonic number for waveform display
                     });
-                    console.log(`New frequency ${actualFrequency}Hz (${layer.frequency}Hz × ${coeff.frequency}): magnitude ${magnitude}`); // Debug log
                 }
             });
         });
@@ -600,8 +587,6 @@ export class ShapeEditor {
         // Store the combined waveform for preview
         this.synthesizer.setCombinedWaveform(combinedWaveform);
         
-        console.log(`Final combined coefficients: ${combinedCoefficients.length}`); // Debug log
-        console.log('Combined waveform sample:', combinedWaveform.slice(0, 10).map(v => v.toFixed(2)));
         return combinedCoefficients;
     }
     
@@ -689,7 +674,6 @@ export class ShapeEditor {
     async playNote(noteInfo, key) {
         // Initialize audio context if needed
         if (!this.synthesizer.audioContext) {
-            console.log('Initializing audio context for piano');
             await this.synthesizer.initAudio();
         }
         
@@ -697,11 +681,9 @@ export class ShapeEditor {
         const combinedCoefficients = this.getCombinedCoefficients();
         
         if (!combinedCoefficients || combinedCoefficients.length === 0) {
-            console.log('No coefficients computed from any layers');
             return;
         }
         
-        console.log(`Found ${combinedCoefficients.length} combined coefficients for note ${noteInfo.note}`);
         
         // Scale coefficients to the note frequency
         // Pitch shift the entire synth: multiply all frequencies by the ratio of note frequency to reference
@@ -718,7 +700,6 @@ export class ShapeEditor {
         const noteOscillators = [];
         const noteGainNodes = [];
         
-        console.log(`Starting synthesis for ${scaledCoefficients.length} harmonics`);
         
         scaledCoefficients.forEach(coeff => {
             if (coeff.magnitude > 0) {
@@ -747,7 +728,6 @@ export class ShapeEditor {
                 leftGain.gain.value = leftAmount;
                 rightGain.gain.value = rightAmount;
                 
-                console.log(`Piano Pan ${panValue}: Left=${leftAmount.toFixed(2)}, Right=${rightAmount.toFixed(2)} for ${coeff.frequency}Hz`);
                 
                 // Audio routing: oscillator -> gainNode -> splitter -> [leftGain, rightGain] -> merger -> masterGain
                 oscillator.connect(gainNode);

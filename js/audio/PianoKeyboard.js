@@ -73,25 +73,20 @@ export class PianoKeyboard {
     }
     
     handleKeyDown(e) {
-        console.log('Key down event:', e.key, 'Target:', e.target.tagName);
         
         // Prevent triggering on input fields
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
-            console.log('Ignoring key press on input field');
             return;
         }
         
         const key = e.key.toLowerCase();
         const noteInfo = this.keyToNoteMap[key];
         
-        console.log('Processing key:', key, 'Note info:', noteInfo, 'Already active:', this.activeNotes.has(key));
         
         if (noteInfo && !this.activeNotes.has(key)) {
-            console.log('Playing note:', noteInfo);
             e.preventDefault();
             this.playNote(noteInfo, key).catch(err => console.error('Error playing note:', err));
         } else if (!noteInfo) {
-            console.log('No note mapping for key:', key);
         }
     }
     
@@ -112,7 +107,6 @@ export class PianoKeyboard {
     async playNote(noteInfo, key, getCombinedCoefficients, getActiveLayer) {
         // Initialize audio context if needed
         if (!this.synthesizer.audioContext) {
-            console.log('Initializing audio context for piano');
             await this.synthesizer.initAudio();
         }
         
@@ -120,11 +114,9 @@ export class PianoKeyboard {
         const combinedCoefficients = getCombinedCoefficients();
         
         if (!combinedCoefficients || combinedCoefficients.length === 0) {
-            console.log('No coefficients computed from any layers');
             return;
         }
         
-        console.log(`Found ${combinedCoefficients.length} combined coefficients for note ${noteInfo.note}`);
         
         // Scale coefficients to the note frequency
         // Pitch shift the entire synth: multiply all frequencies by the ratio of note frequency to reference
@@ -141,7 +133,6 @@ export class PianoKeyboard {
         const noteOscillators = [];
         const noteGainNodes = [];
         
-        console.log(`Starting synthesis for ${scaledCoefficients.length} harmonics`);
         
         scaledCoefficients.forEach(coeff => {
             if (coeff.magnitude > 0) {
@@ -170,7 +161,6 @@ export class PianoKeyboard {
                 leftGain.gain.value = leftAmount;
                 rightGain.gain.value = rightAmount;
                 
-                console.log(`Piano Pan ${panValue}: Left=${leftAmount.toFixed(2)}, Right=${rightAmount.toFixed(2)} for ${coeff.frequency}Hz`);
                 
                 // Audio routing: oscillator -> gainNode -> splitter -> [leftGain, rightGain] -> merger -> masterGain
                 oscillator.connect(gainNode);

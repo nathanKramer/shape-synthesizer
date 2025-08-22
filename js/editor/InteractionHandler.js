@@ -64,7 +64,6 @@ export class InteractionHandler {
             this.editor.lastMousePos = pos;
             this.editor.isRotating = false;
             this.editor.isResizing = false;
-            console.log(`Started dragging edge ${edge.index}`);
         } else if (activeLayer.shape.isPointInside(pos.x, pos.y)) {
             // Clicking inside the shape
             activeLayer.shape.deselectAll();
@@ -109,13 +108,11 @@ export class InteractionHandler {
                     newVertex.selected = true;
                     this.editor.selectedVertex = newVertex;
                     this.editor.updateAudio();
-                    console.log('Inserted new vertex on edge');
                 }
             } else if (!activeLayer.shape.closed) {
                 // Normal click on open shape - add vertex to end
                 const newVertex = activeLayer.shape.addVertex(pos.x, pos.y);
                 this.editor.updateAudio();
-                console.log('Added vertex to open shape');
             }
         }
         
@@ -302,7 +299,6 @@ export class InteractionHandler {
     }
     
     handleKeyDown(e) {
-        console.log('Key down event:', e.key, 'Target:', e.target.tagName);
         
         // Handle Tab key for layer cycling (allow on any element)
         if (e.key === 'Tab') {
@@ -321,21 +317,17 @@ export class InteractionHandler {
         
         // Prevent triggering on input fields for other keys
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
-            console.log('Ignoring key press on input field');
             return;
         }
         
         const key = e.key.toLowerCase();
         const noteInfo = this.editor.keyToNoteMap[key];
         
-        console.log('Processing key:', key, 'Note info:', noteInfo, 'Already active:', this.editor.activeNotes.has(key));
         
         if (noteInfo && !this.editor.activeNotes.has(key)) {
-            console.log('Playing note:', noteInfo);
             e.preventDefault();
             this.editor.playNote(noteInfo, key).catch(err => console.error('Error playing note:', err));
         } else if (!noteInfo) {
-            console.log('No note mapping for key:', key);
         }
     }
     
