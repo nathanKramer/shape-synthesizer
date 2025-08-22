@@ -20,11 +20,12 @@
                 <button id="effectsToggle" class="effects-toggle">Bypass All</button>
             </div>
             <div class="effects-rack-content">
-                <div class="effect-module" id="vibratoEffect">
-                    <div class="effect-header">
+                <div class="effect-module collapsed" id="vibratoEffect">
+                    <div class="effect-header" onclick="editor.effectsManager.toggleEffectCollapse('vibratoEffect')">
                         <div class="effect-title">
-                            <input type="checkbox" id="vibratoEnabled" class="effect-enable">
-                            <label for="vibratoEnabled">Vibrato</label>
+                            <span class="effect-collapse-icon">▶</span>
+                            <input type="checkbox" id="vibratoEnabled" class="effect-enable" onclick="event.stopPropagation()">
+                            <label for="vibratoEnabled" onclick="event.stopPropagation()">Vibrato</label>
                         </div>
                         <div class="effect-status" id="vibratoStatus">OFF</div>
                     </div>

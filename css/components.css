@@ -620,17 +620,55 @@ input[type="range"] {
     background: #f8fff9;
 }
 
+.effect-module.collapsed .effect-controls {
+    display: none;
+}
+
+.effect-module.collapsed {
+    min-width: 160px;
+}
+
 .effect-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
     margin-bottom: 16px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.effect-module.collapsed .effect-header {
+    margin-bottom: 0;
+}
+
+.effect-header:hover {
+    background: rgba(0, 0, 0, 0.05);
+    border-radius: 6px;
+    padding: 4px 8px;
+    margin: -4px -8px 12px -8px;
+}
+
+.effect-module.collapsed .effect-header:hover {
+    margin: -4px -8px -4px -8px;
 }
 
 .effect-title {
     display: flex;
     align-items: center;
     gap: 8px;
+}
+
+.effect-collapse-icon {
+    font-size: 12px;
+    color: #6c757d;
+    transition: transform 0.2s ease;
+    cursor: pointer;
+    width: 12px;
+    text-align: center;
+}
+
+.effect-module:not(.collapsed) .effect-collapse-icon {
+    transform: rotate(90deg);
 }
 
 .effect-title label {
@@ -644,6 +682,10 @@ input[type="range"] {
 .effect-enable {
     margin: 0;
     cursor: pointer;
+}
+
+.effect-enable, .effect-title label {
+    pointer-events: auto;
 }
 
 .effect-status {
@@ -668,6 +710,8 @@ input[type="range"] {
     display: flex;
     flex-direction: column;
     gap: 12px;
+    transition: all 0.3s ease;
+    overflow: hidden;
 }
 
 .effect-parameter {

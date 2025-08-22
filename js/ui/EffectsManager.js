@@ -86,7 +86,29 @@ export class EffectsManager {
             }
         }
         
+        // Auto-expand when enabled, auto-collapse when disabled
+        this.setEffectCollapsed('vibratoEffect', !enabled);
+        
         this.updateEffectsUI();
+    }
+    
+    toggleEffectCollapse(effectId) {
+        const effectModule = document.getElementById(effectId);
+        if (effectModule) {
+            const isCollapsed = effectModule.classList.contains('collapsed');
+            this.setEffectCollapsed(effectId, !isCollapsed);
+        }
+    }
+    
+    setEffectCollapsed(effectId, collapsed) {
+        const effectModule = document.getElementById(effectId);
+        if (effectModule) {
+            if (collapsed) {
+                effectModule.classList.add('collapsed');
+            } else {
+                effectModule.classList.remove('collapsed');
+            }
+        }
     }
     
     updateEffectsUI() {
@@ -139,5 +161,14 @@ export class EffectsManager {
         if (!this.vibratoEffect) {
             await this.initializeEffects();
         }
+        
+        // Initialize collapse state based on enabled state
+        this.updateCollapseStates();
+    }
+    
+    updateCollapseStates() {
+        // Set initial collapse state for vibrato (collapsed if disabled)
+        const vibratoEnabled = this.vibratoEffect?.isEnabled() || false;
+        this.setEffectCollapsed('vibratoEffect', !vibratoEnabled);
     }
 }
