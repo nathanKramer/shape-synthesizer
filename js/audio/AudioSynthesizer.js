@@ -1,9 +1,12 @@
+import { EffectsRack } from './EffectsRack.js';
+
 export class AudioSynthesizer {
     constructor() {
         this.audioContext = null;
         this.oscillators = [];
         this.gainNodes = [];
         this.masterGain = null;
+        this.effectsRack = null;
         this.analyser = null;
         this.isPlaying = false;
         this.volume = 0.5;
@@ -16,10 +19,15 @@ export class AudioSynthesizer {
         if (!this.audioContext) {
             this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
             this.masterGain = this.audioContext.createGain();
+            this.effectsRack = new EffectsRack(this.audioContext);
             this.analyser = this.audioContext.createAnalyser();
             this.analyser.fftSize = 256;
-            this.masterGain.connect(this.analyser);
+            
+            // Audio chain: masterGain -> effectsRack -> analyser -> destination
+            this.masterGain.connect(this.effectsRack.getInputNode());
+            this.effectsRack.getOutputNode().connect(this.analyser);
             this.analyser.connect(this.audioContext.destination);
+            
             this.masterGain.gain.value = this.volume;
         }
         
@@ -266,6 +274,10 @@ export class AudioSynthesizer {
     
     setCombinedWaveform(waveform) {
         this.combinedWaveform = waveform ? [...waveform] : null;
+    }
+    
+    getEffectsRack() {
+        return this.effectsRack;
     }
 
     generateWaveform(coefficients, sampleCount = 512) {

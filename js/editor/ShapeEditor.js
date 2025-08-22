@@ -7,6 +7,7 @@ import { CanvasRenderer } from './CanvasRenderer.js';
 import { AudioVisualizer } from '../ui/AudioVisualizer.js';
 import { LayerManager } from '../ui/LayerManager.js';
 import { EnvelopeModal } from '../ui/EnvelopeModal.js';
+import { EffectsManager } from '../ui/EffectsManager.js';
 
 export class ShapeEditor {
     constructor(canvas) {
@@ -43,6 +44,7 @@ export class ShapeEditor {
         this.audioVisualizer = new AudioVisualizer(this);
         this.layerManager = new LayerManager(this);
         this.envelopeModal = new EnvelopeModal(this);
+        this.effectsManager = new EffectsManager(this);
         
         this.setupUI();
         this.createInitialLayer();
@@ -479,6 +481,9 @@ export class ShapeEditor {
     }
     
     async startAudio() {
+        // Initialize effects if not already done
+        await this.effectsManager.onAudioInitialized();
+        
         const combinedCoefficients = this.getCombinedCoefficients();
         this.currentCoefficients = combinedCoefficients;
         
@@ -676,6 +681,9 @@ export class ShapeEditor {
         if (!this.synthesizer.audioContext) {
             await this.synthesizer.initAudio();
         }
+        
+        // Initialize effects if not already done
+        await this.effectsManager.onAudioInitialized();
         
         // Get combined coefficients from all layers (same as main synthesizer)
         const combinedCoefficients = this.getCombinedCoefficients();
